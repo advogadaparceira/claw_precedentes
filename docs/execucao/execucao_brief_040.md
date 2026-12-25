@@ -2,7 +2,7 @@
 
 Data: 2026-12-25. Modo automático (`AGENTS`, seção 7), com aprovação do dono na mesma data.
 
-**Situação:** seções 1 a 3 prontas. A prova passou, e o acervo pode ser classificado.
+**Situação:** seções 1 a 3 prontas, e a prova passou. A classificação do acervo foi interrompida pelo dono (seção 4).
 
 Código no commit `2ecd6b2`; gate verde, 549 testes.
 
@@ -116,7 +116,13 @@ Com 100 enunciados, 92% é compatível com um acerto real entre cerca de 85% e 9
 
 ## 4. Acervo
 
-Em andamento. Se a sessão acabar no meio, este comando continua de onde parou, sem repetir nada:
+**Interrompido por ordem do dono em 25/12/2026.** O Claude Code desenvolve e testa o software; tarefa rotineira é feita pelo software aprovado, fora do Claude Code.
+
+- **Parou em:** 563 de 10.699 respondidos (546 aceitos e 17 rejeitados), já com os 100 da prova. Faltam 10.136.
+- **Banco:** íntegro, e nenhuma linha antiga mudou. A execução interrompida ficou sem registro de fim, porque o programa foi encerrado no meio.
+- **Memória:** a vez foi devolvida ao porteiro.
+- **Não feito:** contagens por área e por tribunal, os 20 casos que mais destoam e o aceite 4 (exportação "sem mudança" depois do acervo).
+- **Para continuar, fora do Claude Code:** o comando pula o que já foi respondido. Sem a vez na memória, sai com o código 3; a repetição automática não existe no software.
 
 ```
 caffeinate -i uv run python -m claw_precedentes.cli classificar acervo
