@@ -417,6 +417,9 @@ def _situacao(args: argparse.Namespace) -> int:
 def _exportar(args: argparse.Namespace) -> int:
     from claw_precedentes import exportacao
 
+    if args.se_mudou and args.destino != "canonico":
+        print("--se-mudou só vale para a exportação canônica", file=sys.stderr)
+        return 2
     config = carregar_config()
     configurar_log(config)
     banco = config.pasta_dados / NOME_BANCO
@@ -426,7 +429,9 @@ def _exportar(args: argparse.Namespace) -> int:
     conexao = abrir(banco)
     try:
         if args.destino == "canonico":
-            resultado = exportacao.exportar_canonico(conexao, config.pasta_dados)
+            resultado = exportacao.exportar_canonico(
+                conexao, config.pasta_dados, se_mudou=args.se_mudou
+            )
         else:
             resultado = exportacao.exportar_pandora(conexao, config.pasta_dados)
     except exportacao.ExportacaoRecusada as erro:
@@ -434,6 +439,9 @@ def _exportar(args: argparse.Namespace) -> int:
         return 2
     finally:
         conexao.close()
+    if not resultado.mudou:
+        print(f"sem mudança desde {resultado.caminho}")
+        return 0
     print(f"exportação: {resultado.caminho}")
     print(json.dumps(resultado.contagens, ensure_ascii=False, indent=1, sort_keys=True))
     return 0
@@ -754,6 +762,11 @@ def montar_parser() -> argparse.ArgumentParser:
     p_situacao.set_defaults(funcao=_situacao)
     p_exportar = sub.add_parser("exportar", help="gera exportação (só lê o banco)")
     p_exportar.add_argument("destino", choices=["canonico", "pandora-96"])
+    p_exportar.add_argument(
+        "--se-mudou",
+        action="store_true",
+        help="só gera o arquivo canônico se o conteúdo mudou desde a última entrega",
+    )
     p_exportar.set_defaults(funcao=_exportar)
     p_classificar = sub.add_parser(
         "classificar", help="classifica por IA local (porteiro antes de cada lote)"

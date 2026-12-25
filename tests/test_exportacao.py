@@ -1,19 +1,64 @@
+import hashlib
 import json
 import sqlite3
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 
 from claw_precedentes import execucao, exportacao, registro
-from claw_precedentes.banco.conexao import abrir, abrir_para_migracao
+from claw_precedentes.banco.conexao import abrir, abrir_para_migracao, agora_utc
 from claw_precedentes.banco.migracoes import aplicar
 from claw_precedentes.coleta.captura import guardar
 
 AGORA = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 EXEMPLO = Path(__file__).parent / "fixtures" / "exportacao" / "exemplo_canonico.json"
+
+
+def _fonte(
+    conexao: sqlite3.Connection, fonte_id: str, descricao: str, enderecos: dict[str, str]
+) -> None:
+    conexao.execute(
+        "INSERT INTO fonte (criado_em, fonte_id, court_name, descricao, solucao_tecnica,"
+        " enderecos_json, regras_acesso_json) VALUES (?, ?, 'STJ', ?, 'HTML', ?, '{}')",
+        (agora_utc(), fonte_id, descricao, json.dumps(enderecos)),
+    )
+
+
+def _registrar(
+    conexao: sqlite3.Connection,
+    pasta: Path,
+    external_id: str,
+    texto: str | None,
+    tipo: str = "TESE",
+    situacao: str | None = None,
+    campos: dict[str, object] | None = None,
+    fonte_id: str = "fonte-teste",
+    url: str = "https://exemplo.invalid/pagina",
+) -> str:
+    """Uma coleta concluída com um só enunciado; devolve o id da execução."""
+    exec_id = execucao.iniciar(conexao, "coleta", fonte_id)
+    pedido = httpx.Request("GET", url)
+    resposta = httpx.Response(200, content=b"<html>outra</html>", request=pedido)
+    captura = guardar(conexao, pasta, fonte_id, url, resposta, exec_id)
+    tribunal, especie, numero = external_id.split(":")
+    enunciado = registro.Enunciado(external_id, tribunal, especie, None, numero, fonte_id)
+    if texto is None:
+        registro.registrar_sem_texto(conexao, enunciado, captura.id, exec_id, situacao)
+    else:
+        registro.registrar_versao(
+            conexao, pasta, enunciado, texto, tipo, campos or {}, captura.id, exec_id, situacao
+        )
+    execucao.concluir(conexao, exec_id, "coleta", fonte_id, {})
+    return exec_id
+
+
+def _linhas(conexao: sqlite3.Connection, pasta: Path) -> dict[str, dict[str, Any]]:
+    return {x["external_id"]: x for x in exportacao.linhas_canonicas(conexao, pasta)}
 
 
 @pytest.fixture
@@ -23,6 +68,8 @@ def banco(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, Path]]:
     aplicar(migracao)
     migracao.close()
     conexao = abrir(caminho)
+    _fonte(conexao, "fonte-teste", "Nome antigo", {})
+    _fonte(conexao, "fonte-teste", "Fonte inventada", {"pagina": "https://exemplo.invalid/lista"})
     exec_id = execucao.iniciar(conexao, "coleta", "fonte-teste")
     pedido = httpx.Request("GET", "https://exemplo.invalid/pagina")
     resposta = httpx.Response(200, content=b"<html>pagina inventada</html>", request=pedido)
@@ -99,9 +146,10 @@ def test_exemplo_do_contrato_tem_as_mesmas_chaves(banco: tuple[sqlite3.Connectio
         assert set(linha) == set(exemplo)
         assert set(linha["situacao"]) == set(exemplo["situacao"])
         assert set(linha["pandora"]) == set(exemplo["pandora"])
+        assert set(linha["origem"]) == set(exemplo["origem"])
+        assert linha["contrato_versao"] == exemplo["contrato_versao"] == "1.1"
         if linha["versoes"]:
             assert set(linha["versoes"][0]) == set(exemplo["versoes"][0])
-            assert set(linha["origem"]) == set(exemplo["origem"])
 
 
 def test_exportar_canonico_registra_entrega(banco: tuple[sqlite3.Connection, Path]) -> None:
@@ -133,3 +181,189 @@ def test_exportar_pandora(banco: tuple[sqlite3.Connection, Path]) -> None:
     assert "document_category" not in sumula and "document_id" not in sumula
     nao = resultado.contagens["nao_exportados"]
     assert nao == {"STJ:CONTROVERSIA sem legal_case_type": 1, "sem texto": 1}
+
+
+def test_registro_sem_texto_tem_origem_completa(banco: tuple[sqlite3.Connection, Path]) -> None:
+    conexao, pasta = banco
+    origem = _linhas(conexao, pasta)["STJ:SUMULA:4"]["origem"]
+    assert origem["fonte_id"] == "fonte-teste"
+    assert origem["fonte_nome"] == "Fonte inventada"
+    assert origem["sitio"] == "exemplo.invalid"
+    assert origem["url"] == "https://exemplo.invalid/pagina"
+    assert origem["url_pagina"] == "https://exemplo.invalid/lista"
+    assert origem["capturado_em"] and origem["capturado_em_brasilia"]
+
+
+@pytest.mark.parametrize(
+    ("utc", "brasilia"),
+    [
+        ("2026-12-01T20:10:33.036Z", "01/12/2026 17:10:33"),
+        ("2026-12-02T02:59:59.999Z", "01/12/2026 23:59:59"),
+        ("2026-12-02T03:00:00.000Z", "02/12/2026 00:00:00"),
+        ("2027-01-01T01:30:00Z", "31/12/2026 22:30:00"),
+        (None, None),
+    ],
+)
+def test_fuso_de_brasilia(utc: str | None, brasilia: str | None) -> None:
+    assert exportacao.em_brasilia(utc) == brasilia
+
+
+def test_pagina_dos_campos_vence_e_modelo_nao_e_pagina(
+    banco: tuple[sqlite3.Connection, Path],
+) -> None:
+    conexao, pasta = banco
+    _fonte(conexao, "modelo", "Fonte com modelo", {"pagina": "https://exemplo.invalid/?n=<n>"})
+    pagina, lista = "https://exemplo.invalid/p", "https://exemplo.invalid/l"
+    _registrar(conexao, pasta, "TJSP:IRDR:1", "Tese.", campos={"url_pagina": pagina})
+    _registrar(conexao, pasta, "TJSP:IRDR:2", "Tese.", campos={"url_lista": lista})
+    _registrar(conexao, pasta, "TJSP:IRDR:3", "Tese.", fonte_id="modelo")
+    linhas = _linhas(conexao, pasta)
+    assert [linhas[f"TJSP:IRDR:{n}"]["origem"]["url_pagina"] for n in (1, 2, 3)] == [
+        pagina,
+        lista,
+        None,
+    ]
+
+
+def test_registro_do_pangea_diz_pangea(banco: tuple[sqlite3.Connection, Path]) -> None:
+    conexao, pasta = banco
+    _fonte(conexao, "pangea-trt2-irdr", "Pangea inventado — TRT2 IRDR", {})
+    _registrar(
+        conexao,
+        pasta,
+        "TRT02:IRDR:1",
+        "Tese inventada.",
+        campos={"documento_pangea": {"questao": "Questão inventada?"}},
+        fonte_id="pangea-trt2-irdr",
+        url="https://pangea.exemplo.invalid/api",
+    )
+    linha = _linhas(conexao, pasta)["TRT02:IRDR:1"]
+    assert linha["origem"]["fonte_nome"] == "Pangea inventado — TRT2 IRDR"
+    assert linha["origem"]["sitio"] == "pangea.exemplo.invalid"
+    assert linha["origem"]["url_pagina"] is None
+    assert linha["questao"] == "Questão inventada?"
+    assert linha["alcance"] == {"tipo": "TRIBUNAL", "tribunal": "TRT02"}
+
+
+def test_exportacao_recusada_sem_origem(banco: tuple[sqlite3.Connection, Path]) -> None:
+    conexao, pasta = banco
+    _registrar(conexao, pasta, "TJSP:IRDR:1", "Tese.", fonte_id="sem-ficha")
+    for exportar in (exportacao.exportar_canonico, exportacao.exportar_pandora):
+        with pytest.raises(exportacao.ExportacaoRecusada, match=r"TJSP:IRDR:1 \(falta fonte_nome"):
+            exportar(conexao, pasta, AGORA)
+    assert not (pasta / "exportacoes").exists()
+    assert conexao.execute("SELECT COUNT(*) FROM entrega").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("tribunal", "fonte", "tipo", "campos", "esperado"),
+    [
+        ("STF", "f", "QUESTAO", {}, "Texto."),
+        ("STJ", "f", "TESE", {"questaoSubmetidaAJulgamento": "Q?"}, "Q?"),
+        ("STJ", "f", "TESE", {"questaoSubmetidaAJulgamento": " "}, None),
+        ("TRF4", "f", "TESE", {"campos": [{"rotulo": "Controvérsia:", "valor": "Q?"}]}, "Q?"),
+        ("TRF5", "f", "TESE", {"questao": "Q?"}, "Q?"),
+        ("TJDFT", "f", "TESE", {"questao": "Q?"}, "Q?"),
+        ("TJSP", "f", "TESE", {"questao": "Q?"}, None),
+        ("STF", "f", "TESE", None, None),
+    ],
+)
+def test_questao(
+    tribunal: str, fonte: str, tipo: str, campos: dict[str, Any] | None, esperado: str | None
+) -> None:
+    assert exportacao.questao_de(tribunal, fonte, "Texto.", tipo, campos) == esperado
+
+
+def test_se_mudou(banco: tuple[sqlite3.Connection, Path]) -> None:
+    conexao, pasta = banco
+    exportacoes = pasta / "exportacoes"
+
+    def exportar(hora: int) -> exportacao.Resultado:
+        agora = datetime(2026, 12, 25, hora, 0, tzinfo=UTC)
+        return exportacao.exportar_canonico(conexao, pasta, agora, se_mudou=True)
+
+    def ultima() -> dict[str, str]:
+        dados: dict[str, str] = json.loads((exportacoes / "ULTIMA.json").read_text("utf-8"))
+        return dados
+
+    _registrar(conexao, pasta, "TJSP:IRDR:1", "Tese.")
+    primeira = exportar(1)
+    assert primeira.mudou
+    antes = ultima()
+    assert set(antes) == {
+        "arquivo",
+        "sha256_arquivo",
+        "contrato_versao",
+        "gerado_em",
+        "verificado_em",
+    }
+    assert antes["arquivo"] == primeira.caminho.name
+    corpo = primeira.caminho.read_bytes()
+    assert antes["sha256_arquivo"] == "sha256:" + hashlib.sha256(corpo).hexdigest()
+
+    # nova coleta sem novidade: só conferido_em muda, e nenhum arquivo nasce
+    conferido = _linhas(conexao, pasta)["TJSP:IRDR:1"]["origem"]["conferido_em"]
+    time.sleep(0.01)
+    _registrar(conexao, pasta, "TJSP:IRDR:1", "Tese.")
+    assert _linhas(conexao, pasta)["TJSP:IRDR:1"]["origem"]["conferido_em"] > conferido
+    segunda = exportar(2)
+    assert not segunda.mudou and segunda.caminho == primeira.caminho
+    assert ultima()["verificado_em"] > antes["verificado_em"]
+    assert {**ultima(), "verificado_em": ""} == {**antes, "verificado_em": ""}
+    assert conexao.execute("SELECT COUNT(*) FROM entrega").fetchone()[0] == 1
+
+    # texto novo: arquivo novo, e o antigo fica
+    _registrar(conexao, pasta, "TJSP:IRDR:1", "Tese revista.")
+    terceira = exportar(3)
+    assert terceira.mudou
+    assert ultima()["arquivo"] == terceira.caminho.name
+    assert sorted(a.name for a in exportacoes.iterdir()) == [
+        "ULTIMA.json",
+        primeira.caminho.name,
+        terceira.caminho.name,
+    ]
+
+    # se alguém apagou o arquivo da última entrega, ele é gerado de novo
+    terceira.caminho.unlink()
+    assert exportar(4).mudou
+
+
+def _cabecalho(arquivo: Path) -> dict[str, Any]:
+    linhas = arquivo.read_text(encoding="utf-8").split("---\n")[1].splitlines()
+    return {k: json.loads(v) for k, v in (linha.split(": ", 1) for linha in linhas)}
+
+
+def test_pandora_so_leva_tese_de_verdade(banco: tuple[sqlite3.Connection, Path]) -> None:
+    conexao, pasta = banco
+    negada = "Sem repercussão geral (lista de teses)"
+    com = "Com repercussão geral (lista de teses)"
+    _registrar(conexao, pasta, "STF:TEMA_RG:7", "Texto da negativa.", situacao=negada)
+    _registrar(conexao, pasta, "STF:TEMA_RG:8", "Não foi fixada tese.", situacao=com)
+    _registrar(conexao, pasta, "STF:TEMA_RG:9", "Tese antiga.", situacao=com)
+    time.sleep(0.01)
+    _registrar(conexao, pasta, "STF:TEMA_RG:9", "Tese nova.", situacao=com)
+    resultado = exportacao.exportar_pandora(conexao, pasta, AGORA)
+    por_nome = {
+        a.name.rsplit("_v", 1)[0]: _cabecalho(a)
+        for a in sorted((resultado.caminho / "raw" / "legal_case").glob("STF_TEMA_RG_[78]*"))
+    }
+    sete, oito = por_nome["STF_TEMA_RG_7"], por_nome["STF_TEMA_RG_8"]
+    for chave in ("binding_thesis_text", "precedent_hierarchy", "precedent_status"):
+        assert chave not in sete
+    assert "precedent_hierarchy" in {p["campo"] for p in sete["source_metadata"]["perdas"]}
+    assert sete["source_metadata"]["rotulo"] == "Repercussão geral negada"
+    assert "binding_thesis_text" not in oito and "precedent_hierarchy" in oito
+    assert oito["source_metadata"]["conta_como_vinculante"] is False
+
+    antiga, nova = [
+        _cabecalho(a)
+        for a in sorted((resultado.caminho / "raw" / "legal_case").glob("STF_TEMA_RG_9_*"))
+    ]
+    assert nova["binding_thesis_text"] == "Tese nova."
+    assert nova["source_metadata"]["conta_como_vinculante"] is True
+    for chave in ("fonte_nome", "sitio", "url_pagina", "capturado_em_brasilia", "conferido_em"):
+        assert nova["source_metadata"][chave]
+    assert antiga["source_metadata"]["versao_vigente"] is False
+    assert antiga["source_metadata"]["conta_como_vinculante"] is False
+    assert antiga["source_metadata"]["conferido_em"] is None
+    assert antiga["source_metadata"]["capturado_em"] < nova["source_metadata"]["capturado_em"]

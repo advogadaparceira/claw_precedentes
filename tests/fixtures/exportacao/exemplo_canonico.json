@@ -1,10 +1,15 @@
 {
+  "alcance": {
+    "tipo": "NACIONAL"
+  },
   "campos_fonte": {
     "a": 2
   },
-  "contrato_versao": "1.0",
+  "conta_como_vinculante": false,
+  "contrato_versao": "1.1",
   "court_name": "STJ",
   "document_title": "Súmula 1 do STJ",
+  "efeito": "OBSERVANCIA",
   "especie": "SUMULA",
   "eventos": [
     {
@@ -58,14 +63,23 @@
     }
   ],
   "external_id": "STJ:SUMULA:1",
+  "itens_cancelados": [],
+  "motivo_efeito": null,
+  "motivo_sem_tese": null,
   "nivel_certificacao": "CERTIFICADO_COM_RESSALVAS",
   "numero": "1",
   "orgao": null,
   "origem": {
     "capturado_em": "2026-12-01T20:10:33.036Z",
+    "capturado_em_brasilia": "01/12/2026 17:10:33",
+    "conferido_em": "2026-12-01T20:10:34.000Z",
+    "conferido_em_brasilia": "01/12/2026 17:10:34",
     "fonte_id": "fonte-teste",
+    "fonte_nome": "Fonte inventada para teste",
     "sha256_bytes": "sha256:b4afaeb1f0b361c89beb8d29275c27d47c5ec680106ff2e3471bcb59628c5900",
-    "url": "https://exemplo.invalid/pagina"
+    "sitio": "exemplo.invalid",
+    "url": "https://exemplo.invalid/pagina",
+    "url_pagina": "https://exemplo.invalid/lista"
   },
   "pandora": {
     "legal_case_type": "sumula",
@@ -78,11 +92,14 @@
       "motivo": "situação sem conversão na tabela fixa"
     }
   ],
+  "questao": null,
+  "receita_sha256_texto": "padronizar_v1",
   "sha256_texto": "sha256:8a571f743eff7ed149c187c0eb4c2fbb8a27aec7b5c6009336a5b28617ad11ef",
   "situacao": {
     "convertida": null,
     "data": "2026-12-01T20:10:33.037Z",
-    "literal": "CANCELADA"
+    "literal": "CANCELADA",
+    "rotulo": "Situação não confirmada"
   },
   "texto": "Texto certo.",
   "texto_tipo": "ENUNCIADO",

@@ -115,3 +115,25 @@ def test_modelo_launchd_sem_caminho_absoluto() -> None:
     assert b"__PROJETO__" in texto and b"__UV_DIR__" in texto
     script = (raiz / "scripts" / "coleta_semanal.sh").read_text(encoding="utf-8")
     assert "coletar todas" in script and "copia-seguranca" in script
+    # exportação entre a coleta e a cópia, com a falha no código de saída
+    exportar = "exportar canonico --se-mudou || codigo=$?"
+    assert script.index("cli coletar todas") < script.index(exportar)
+    assert script.index(exportar) < script.index("cli copia-seguranca")
+
+
+def test_exportar_se_mudou(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from claw_precedentes.config import Config
+
+    monkeypatch.setattr(
+        cli, "carregar_config", lambda: Config(tmp_path, "robo@exemplo.invalid", 0, 0, 1, "INFO")
+    )
+    monkeypatch.setattr(cli, "configurar_log", lambda config: None)
+    assert main(["iniciar-banco"]) == 0
+    assert main(["exportar", "canonico", "--se-mudou"]) == 0
+    assert "exportação: " in capsys.readouterr().out
+    assert main(["exportar", "canonico", "--se-mudou"]) == 0
+    assert capsys.readouterr().out.startswith("sem mudança desde ")
+    assert len(list((tmp_path / "exportacoes").glob("canonico_*.jsonl"))) == 1
+    assert main(["exportar", "pandora-96", "--se-mudou"]) == 2
