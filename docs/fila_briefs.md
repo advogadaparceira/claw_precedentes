@@ -22,8 +22,9 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 16 | 025 | STF: controle concentrado | feito: SEM_COLETA_AUTOMATICA (sem lista oficial fora de /processos; cobertura pelo Pangea/BNP) |
 | 17 | 029 | Exportação canônica e para o pandora_96 | feito, com parada: legal_case_type de CONTROVERSIA, PUIL e SIRDR do STJ (868 fora da exportação para o pandora_96) |
 | 18 | 031 | Classificação por IA offline | parado: concordância de 62% (área) e 54% (público/privado) na amostra de 50, abaixo de 80%; acervo não classificado |
-| 19 | 035 | Correção da situação dos precedentes: repercussão geral negada, textos que não são tese, temas do STJ sem tipo e itens cancelados | feito (488 temas negados, 46 textos sem tese, 40 temas do STJ sem tipo coletados, 9 enunciados com item cancelado), com pergunta: três registros fora das regras |
+| 19 | 035 | Correção da situação dos precedentes: repercussão geral negada, textos que não são tese, temas do STJ sem tipo e itens cancelados | feito (488 temas negados, 46 textos sem tese, 40 temas do STJ sem tipo coletados, 9 enunciados com item cancelado); os três registros fora das regras foram resolvidos no 037 |
 | 20 | 036 | Exportação com origem completa, efeito e entrega semanal | feito (contrato 1.1; 10.484 enunciados com origem completa, 2.478 contam como vinculantes); instalação do agendamento e destino da cópia são do dono |
+| 21 | 037 | Registros que ainda contam como vinculantes sem dever | feito (7 registros corrigidos; 2.472 contam como vinculantes) |
 | — | 026 | Nova tentativa única: TST e TSE | aguardando: não antes de 07/12/2026 |
 | — | 032 | Pangea/BNP do CNJ | aguardando: credencial de leitura do CNJ |
 | — | 033 | Sinais de terceiros | aguardando: decisão do dono sobre as fontes |
@@ -31,7 +32,6 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 
 ## Paradas em aberto
 
-- **035, três registros fora das regras aprovadas:** `TRT08:IRDR:11` e `TJDFT:IRDR:5` declaram que não houve tese, mas não casam nenhum prefixo; `TRT03:IRDR:10` tem o item 2 (algarismo arábico) cancelado. Continuam como tese vigente. Incluir os dois na tabela e aceitar algarismo arábico? Detalhes em `docs/execucao/execucao_brief_035.md`.
 - **031, concordância da IA abaixo de 80%:** (a) ajustar o prompt e repetir a amostra; (b) comparar modelos pelo brief 079 do pandora_96; (c) esperar o conjunto de referência do advogado. Detalhes em `docs/execucao/execucao_brief_031.md`.
 - **029, tipo de ato de CONTROVERSIA, PUIL e SIRDR do STJ:** o pandora_96 exige legal_case_type de lista fechada; (a) `tese` sem nível; (b) outro valor da lista; (c) só na exportação canônica. Detalhes em `docs/execucao/execucao_brief_029.md`.
 - **019, PDF em tabela de várias colunas (TJSC IRDR/IAC; TJES súmulas, IRDR e IAC; vale também para o TRF2 do 018):** o `pypdf` entrega as colunas em sequência, sem fronteira. Opções: (a) regra de extração por posição; (b) só número, processo e situação, sem texto; (c) esperar o Pangea/BNP. Detalhes em `docs/execucao/execucao_brief_019.md`.

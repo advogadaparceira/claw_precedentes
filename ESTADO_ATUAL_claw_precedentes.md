@@ -1,6 +1,6 @@
 # ESTADO ATUAL — claw_precedentes
 
-**Versão:** 6 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas e TST súmulas); demais fontes em 2026-12-01
+**Versão:** 7 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas e TST súmulas); demais fontes em 2026-12-01
 
 ## 1. O que o software faz
 
@@ -11,14 +11,14 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Peça | Onde está | Estado | Medição |
 |---|---|---|---|
 | Plano versão 4 | `docs/plano_claw_precedentes_v4_2026-11-28.md` | aguardando deliberação do comitê | — |
-| Briefs 001 a 031 (exceto 026), 035 e 036 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 499 testes, GATE VERDE |
+| Briefs 001 a 031 (exceto 026) e 035 a 037 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 519 testes, GATE VERDE |
 | Banco append-only | `src/claw_precedentes/banco/` | pronto | — |
 | Contrato do identificador | `docs/contrato_identificador_v1.md` | versão 1.1 | — |
 | Memória dos sites (brief 027) | `registro.py`: `conferir_estrutura`, `fechar_memoria` | pronto em todas as fontes | 2 rodadas reais, 0 eventos falsos |
 | Comando `situacao` (brief 028) | `src/claw_precedentes/situacao.py` | pronto, só leitura | JSON em `dados/relatorios/` |
-| Conclusões da leitura (brief 035) | `src/claw_precedentes/leitura.py`; `vocabularios/textos_sem_tese.json` | pronto; calculado na leitura, sem alterar o banco | 488 temas com repercussão geral negada; 46 textos sem tese; 9 enunciados com item cancelado |
+| Conclusões da leitura (briefs 035 e 037) | `src/claw_precedentes/leitura.py`; `vocabularios/textos_sem_tese.json` | pronto; calculado na leitura, sem alterar o banco | 488 temas com repercussão geral negada; 50 textos sem tese em vigor; 1 tese superada no texto; 10 enunciados com item cancelado |
 | Classificação por IA (brief 031) | `classificacao.py`, `ia/`; `classificar amostra \| acervo` | pronto; parado na amostra (concordância 62%) | 48 classificações de amostra |
-| Exportação (briefs 029 e 036) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 10.484 enunciados na canônica, 2.478 contam como vinculantes; 9.523 TXT para o pandora_96 |
+| Exportação (briefs 029, 036 e 037) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 10.484 enunciados na canônica, 2.472 contam como vinculantes; 9.523 TXT para o pandora_96 |
 | Cópia de segurança (brief 028) | `src/claw_precedentes/copia.py`; `copia-seguranca`, `restaurar-copia` | pronto; recusa sem `destino_copia` | prova real em pasta temporária: 9.804 arquivos conferidos |
 | `coletar todas` e coleta semanal (briefs 030 e 036; exporta quando há mudança) | `cli.py`; `scripts/coleta_semanal.sh`; `config/launchd/…plist.exemplo` | pronto; LaunchAgent não instalado (instalação do dono) | rodada real: 48 fontes, 0 falhas, 1h04min |
 | Repositório | `github.com/sidarta1975/claw_precedentes` | `main` igual a `origin/main` | — |
@@ -123,7 +123,6 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 
 ## 7. Pendências
 
-- Três registros fora das regras do brief 035 (`TRT08:IRDR:11`, `TJDFT:IRDR:5` e `TRT03:IRDR:10`): continuam como tese vigente até a decisão do dono (2026-12-25).
 - Decisões do dono listadas no anexo B do plano (2026-11-28).
 - Destino da cópia de segurança (2026-11-28): definir `destino_copia` em `config/config.toml`; o teste real de restauração no destino aguarda isso (2026-12-01).
 - Instalação do LaunchAgent da coleta semanal: comandos no relatório do brief 030 (2026-12-01).

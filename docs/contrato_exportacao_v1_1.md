@@ -67,7 +67,7 @@ Nunca é `null`. Sem versão de texto, vem da captura do evento `COLETA`.
 | `motivo_efeito` | por que o efeito é `null`; senão `null` |
 | `alcance` | `{"tipo": "NACIONAL"}` (STF, STJ, TST, TSE, STM e TNU) ou `{"tipo": "TRIBUNAL", "tribunal": "<court_name>"}` |
 | `conta_como_vinculante` | ver abaixo |
-| `motivo_sem_tese` | por que um texto do tipo `TESE` não é tese ("incidente não admitido"); senão `null` |
+| `motivo_sem_tese` | por que um texto não é tese ou enunciado em vigor ("incidente não admitido"); senão `null` |
 | `itens_cancelados` | lista de `{item, alinea, no_texto_vigente, marca}`; vazia quando não há |
 | `questao` | questão do tema, quando a fonte a traz separada; senão `null` |
 | `receita_sha256_texto` | `"padronizar_v1"` |
@@ -109,7 +109,7 @@ Frase para mostrar ao usuário. Vale a primeira que se aplica:
 1. "Repercussão geral negada"
 2. "Relevância negada"
 3. "Cancelado" ou "Superado"
-4. "Sem tese firmada"
+4. "Sem tese firmada", ou "Pendente de publicação" na súmula vinculante ainda não publicada
 5. "Vigente, com item cancelado: I e X", com os itens do registro
 6. "Afetado: julgamento pendente" ou "Suspenso: julgamento pendente"
 7. "Revisado", "Alterado" ou "Vigente"
@@ -126,6 +126,14 @@ Frase para mostrar ao usuário. Vale a primeira que se aplica:
 5. cortar os espaços das pontas (`strip` do Python).
 
 O campo `texto` traz o texto original, sem esses passos.
+
+### Tese que a fonte declara superada no próprio texto
+
+Quando o texto publicado traz a declaração (por exemplo, "(Tese superada pela decisão…)"), `situacao.convertida` sai como `superado` e o rótulo como "Superado", mesmo que a fonte informe outra situação. `situacao.literal` e `situacao.data` não mudam. Os casos são conferidos um a um, na parte `superados` de `vocabularios/textos_sem_tese.json`, e valem só para aquele texto.
+
+### Relevância negada
+
+Vale se o STJ a informou em qualquer situação já registrada do enunciado, mesmo que depois a situação passe a "Trânsito em Julgado".
 
 ## Regras
 
