@@ -1,8 +1,8 @@
-"""Efeito do precedente, alcance e rótulo de situação, por tabela fixa e sem IA (brief 036)."""
+"""Efeito do precedente, alcance e rótulo de situação, por tabela fixa e sem IA (036 e 037)."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
@@ -53,9 +53,12 @@ def _tabela() -> dict[tuple[str, str], Efeito]:
     return tabela
 
 
-def relevancia_negada(situacao_literal: str | None) -> bool:
-    """O STJ negou a relevância da questão do recurso especial."""
-    return situacao_literal == SITUACAO_RELEVANCIA_NEGADA
+def relevancia_negada(situacoes_literais: Collection[str | None]) -> bool:
+    """O STJ negou a relevância em alguma das situações já registradas do enunciado.
+
+    A negativa só aparece na situação, que a fonte pode trocar depois por "Trânsito em Julgado".
+    """
+    return SITUACAO_RELEVANCIA_NEGADA in situacoes_literais
 
 
 def efeito_de(
@@ -63,6 +66,7 @@ def efeito_de(
     court_name: str,
     situacao_literal: str | None,
     campos_fonte: dict[str, Any] | None,
+    situacoes_anteriores: Collection[str | None] = (),
 ) -> Efeito:
     """Efeito pela espécie e pela família do tribunal, com as exceções da tabela."""
     familia = familia_do_tribunal(court_name)
@@ -71,7 +75,7 @@ def efeito_de(
     excecoes: dict[str, str] = _dados()["excecoes"]
     if repercussao_geral_negada(especie, situacao_literal, campos_fonte):
         return Efeito(None, excecoes["repercussao_geral_negada"])
-    if relevancia_negada(situacao_literal):
+    if relevancia_negada((situacao_literal, *situacoes_anteriores)):
         return Efeito(None, excecoes["relevancia_negada"])
     return _tabela()[(especie, familia)]
 
@@ -110,18 +114,20 @@ def rotulo_da_situacao(
     campos_fonte: dict[str, Any] | None,
     motivo_sem_tese: str | None,
     itens: Sequence[ItemCancelado],
+    situacoes_anteriores: Collection[str | None] = (),
+    rotulo_sem_tese: str | None = None,
 ) -> str:
     """Frase para mostrar ao usuário, pela ordem de prioridade do contrato 1.1."""
     if repercussao_geral_negada(especie, situacao_literal, campos_fonte):
         return "Repercussão geral negada"
-    if relevancia_negada(situacao_literal):
+    if relevancia_negada((situacao_literal, *situacoes_anteriores)):
         return "Relevância negada"
     if situacao_convertida == "cancelado":
         return "Cancelado"
     if situacao_convertida == "superado":
         return "Superado"
     if motivo_sem_tese is not None:
-        return "Sem tese firmada"
+        return rotulo_sem_tese or "Sem tese firmada"
     if itens:
         return f"Vigente, com item cancelado: {_lista_de_itens(itens)}"
     return ROTULOS_POR_SITUACAO.get(situacao_convertida or "", "Situação não confirmada")

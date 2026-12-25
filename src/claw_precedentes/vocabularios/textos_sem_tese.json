@@ -1,10 +1,11 @@
 {
-  "versao": "1.0",
-  "origem": "claw_precedentes, brief 035; textos gravados como TESE conferidos em 2026-12-25 sobre o acervo de 2026-12-01",
-  "observacao": "prefixos: comparados com o começo do texto, com espaços juntados e sem diferença de maiúsculas, nunca no meio do texto; sem_conteudo: texto sem nenhuma letra; registros: casos irregulares conferidos um a um, valem só para o par external_id e sha256_texto",
+  "versao": "1.1",
+  "origem": "claw_precedentes, briefs 035 e 037; textos conferidos em 2026-12-25",
+  "observacao": "prefixos: comparados com o começo do texto, com espaços juntados e sem diferença de maiúsculas, nunca no meio do texto; sufixos: comparados do mesmo modo com o fim do texto, com ponto final opcional; sem_conteudo: texto sem nenhuma letra; registros: casos irregulares conferidos um a um, valem só para o par external_id e sha256_texto, em TESE e em ENUNCIADO, com rotulo próprio opcional; superados: tese que a própria fonte declara superada no texto, também por external_id e sha256_texto. prefixos, sufixos e sem_conteudo valem só para TESE",
   "prefixos": [
     {"prefixo": "*aguardando a publicação do acórdão", "motivo": "a fonte aguarda a publicação do acórdão e ainda não traz a tese"},
     {"prefixo": "não foi fixada tese", "motivo": "a fonte declara que não foi fixada tese"},
+    {"prefixo": "não foi firmada tese", "motivo": "a fonte declara que não foi firmada tese"},
     {"prefixo": "não fixada", "motivo": "a fonte declara que não foi fixada tese"},
     {"prefixo": "não houve tese", "motivo": "a fonte declara que não foi fixada tese"},
     {"prefixo": "não houve fixação de tese", "motivo": "a fonte declara que não foi fixada tese"},
@@ -15,6 +16,9 @@
     {"prefixo": "irdr não admitido", "motivo": "incidente não admitido"},
     {"prefixo": "[decisão]: não admitido", "motivo": "incidente não admitido"}
   ],
+  "sufixos": [
+    {"sufixo": "tese após revisão: *aguardando a publicação do acórdão do julgamento de mérito.", "motivo": "a revisão da tese foi julgada, e a fonte ainda não traz a tese nova"}
+  ],
   "sem_conteudo": {
     "regra": "texto sem nenhuma letra",
     "motivo": "o campo da tese só traz pontuação ou número de processo"
@@ -24,6 +28,29 @@
       "external_id": "TRT11:IRDR:3",
       "sha256_texto": "sha256:2ba4181a14268f5f298b197d558e1f62eba0f8cd67a57e99c43464f2851ae271",
       "motivo": "o texto declara nulos os atos processuais e extingue o feito sem resolução do mérito"
+    },
+    {
+      "external_id": "TJDFT:IRDR:5",
+      "sha256_texto": "sha256:91aea0908407cd902eeea4335126f453dd2617c9a5ac4fd31b75046010857617",
+      "motivo": "o texto declara o incidente extinto, sem formulação de tese jurídica"
+    },
+    {
+      "external_id": "TRT03:IRDR:19",
+      "sha256_texto": "sha256:1ad3691ae5c29ac5e61bd975281aae397e16ba7a27d953da2ff1f8af5d1dba12",
+      "motivo": "a decisão só cancela a tese do Tema 1 do tribunal e manda aplicar a do TST, sem fixar tese própria"
+    },
+    {
+      "external_id": "STF:SUMULA_VINCULANTE:30",
+      "sha256_texto": "sha256:94e20458df0b17672f053092244267a69ee3fb9fc5138b4f3a6112cfb8195dbd",
+      "motivo": "a súmula vinculante está pendente de publicação e só produz efeito depois de publicada (Constituição, art. 103-A)",
+      "rotulo": "Pendente de publicação"
+    }
+  ],
+  "superados": [
+    {
+      "external_id": "TJDFT:IRDR:11",
+      "sha256_texto": "sha256:dff91807b2306f4e4a61f0b4a7f48dd64ca9fbebe576855fbd9061af936e6f42",
+      "marca": "(Tese superada pela decisão monocrática proferida no RE 1498883/DF)"
     }
   ]
 }

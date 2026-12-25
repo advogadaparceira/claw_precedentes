@@ -1,8 +1,8 @@
-"""Conclusões calculadas na leitura do acervo, sem alterar o banco (brief 035).
+"""Conclusões calculadas na leitura do acervo, sem alterar o banco (035 e 037).
 
 O banco guarda o que a fonte publicou. Aqui se responde, por tabela fixa e sem IA, se a
-repercussão geral foi negada, se um texto gravado como ``TESE`` não é tese e quais itens de
-uma súmula foram cancelados.
+repercussão geral foi negada, se um texto gravado como tese não é tese, se a própria fonte o
+declara superado e quais itens foram cancelados.
 """
 
 from __future__ import annotations
@@ -19,8 +19,14 @@ CAMPO_RG = "Repercussão geral:"
 PREFIXO_RG_NEGADA = "Não há repercussão geral"
 
 _ROMANO = r"[IVXLC]+(?!\w)"
+_NUMERO = r"\d{1,2}(?:\.\d{1,2})*"
+# "2" e "3.1" são itens; "5/3/2024", "5.3.2024", "13.467" e "5 de março" não são
+_ARABICO = (
+    rf"{_NUMERO}(?!\w|[./-]\d|\s+de\s+(?i:janeiro|fevereiro|março|abril|maio|junho|julho|agosto"
+    r"|setembro|outubro|novembro|dezembro)\b)"
+)
 _ALINEA = r"(?:\s*,?\s*(?i:alínea)\s*[“\"'‘]?[a-z](?!\w)[”\"'’]?)?"
-_ELEMENTO = _ROMANO + _ALINEA
+_ELEMENTO = rf"(?:{_ROMANO}|{_ARABICO}){_ALINEA}"
 _LISTA = rf"{_ELEMENTO}(?:(?:\s*,\s*(?:e\s+)?|\s+e\s+)(?:(?i:ite(?:m|ns))\s+)?{_ELEMENTO})*"
 _CANCELADOS = re.compile(
     rf"(?i:\bcancelados?\s+(?:os?\s+)?ite(?:m|ns))\s+(?P<depois>{_LISTA})"
@@ -28,11 +34,14 @@ _CANCELADOS = re.compile(
     r"(?i:\s+da\s+súmula\s+n[.ºo°]*\s*\d+)?\s+(?i:cancelados?\b)"
 )
 _PARTES = re.compile(
-    r"(?P<item>[IVXLC]+)(?!\w)(?:\s*,?\s*(?i:alínea)\s*[“\"'‘]?(?P<alinea>[a-z])(?!\w))?"
+    rf"(?P<item>[IVXLC]+|{_NUMERO})(?!\w)(?:\s*,?\s*(?i:alínea)\s*[“\"'‘]?(?P<alinea>[a-z])(?!\w))?"
 )
 _COMECO_DE_ITEM = r"(?:^|[\n.;:!?”\"»)]\s*)"
 _TRACO = r"\s*\*?\s*[-–—]"
 _MARCA_DE_ITEM = re.compile(rf"{_COMECO_DE_ITEM}(?P<item>[IVXLC]+){_TRACO}")
+_MARCA_ARABICA = re.compile(
+    rf"^[^\S\n]*(?P<item>{_NUMERO})(?:[.)]|[^\S\n]*[-–—])(?!\d)", re.MULTILINE
+)
 
 
 @dataclass(frozen=True)
@@ -67,9 +76,20 @@ def _tabela_sem_tese() -> dict[str, Any]:
     dados = ler_json("textos_sem_tese")
     return {
         "prefixos": tuple((_juntar(p["prefixo"]), str(p["motivo"])) for p in dados["prefixos"]),
+        "sufixos": tuple(
+            (_juntar(s["sufixo"]).removesuffix("."), str(s["motivo"])) for s in dados["sufixos"]
+        ),
         "sem_conteudo": str(dados["sem_conteudo"]["motivo"]),
         "registros": {
             (r["external_id"], r["sha256_texto"]): str(r["motivo"]) for r in dados["registros"]
+        },
+        "rotulos": {
+            (r["external_id"], r["sha256_texto"]): str(r["rotulo"])
+            for r in dados["registros"]
+            if "rotulo" in r
+        },
+        "superados": {
+            (r["external_id"], r["sha256_texto"]): str(r["marca"]) for r in dados["superados"]
         },
     }
 
@@ -77,25 +97,46 @@ def _tabela_sem_tese() -> dict[str, Any]:
 def motivo_sem_tese(
     external_id: str, texto_tipo: str | None, sha256_texto: str | None, texto: str | None
 ) -> str | None:
-    """Por que um texto gravado como ``TESE`` não é tese; ``None`` quando é, ou não se aplica."""
-    if texto_tipo != "TESE" or texto is None:
+    """Por que um texto não é tese (ou enunciado) em vigor; ``None`` quando é, ou não se aplica.
+
+    Os casos conferidos um a um valem para ``TESE`` e ``ENUNCIADO``; as regras, só para ``TESE``.
+    """
+    if texto_tipo not in ("TESE", "ENUNCIADO") or texto is None:
         return None
     tabela = _tabela_sem_tese()
     registro: str | None = tabela["registros"].get((external_id, sha256_texto))
     if registro is not None:
         return registro
+    if texto_tipo != "TESE":
+        return None
     if not any(c.isalpha() for c in texto):
         return str(tabela["sem_conteudo"])
     normal = _juntar(texto)
     for prefixo, motivo in tabela["prefixos"]:
         if normal.startswith(prefixo):
             return str(motivo)
+    for sufixo, motivo in tabela["sufixos"]:
+        if normal.removesuffix(".").endswith(sufixo):
+            return str(motivo)
     return None
 
 
+def rotulo_sem_tese(external_id: str, sha256_texto: str | None) -> str | None:
+    """Rótulo próprio de um caso conferido, no lugar de "Sem tese firmada"."""
+    rotulo: str | None = _tabela_sem_tese()["rotulos"].get((external_id, sha256_texto))
+    return rotulo
+
+
+def marca_de_superado(external_id: str, sha256_texto: str | None) -> str | None:
+    """Trecho em que a própria fonte declara superada a tese deste texto, ou ``None``."""
+    marca: str | None = _tabela_sem_tese()["superados"].get((external_id, sha256_texto))
+    return marca
+
+
 def _no_texto(texto: str | None, item: str, alinea: str | None) -> bool:
-    """O texto ainda traz o item (``II - …``) e, se houver alínea, a alínea (``b)``) dentro dele."""
-    marcas = list(_MARCA_DE_ITEM.finditer(texto or ""))
+    """O texto ainda traz o item (``II - …`` ou ``2. …``) e, se houver, a alínea dentro dele."""
+    padrao = _MARCA_ARABICA if item[0].isdigit() else _MARCA_DE_ITEM
+    marcas = list(padrao.finditer(texto or ""))
     for i, marca in enumerate(marcas):
         if marca.group("item") != item:
             continue

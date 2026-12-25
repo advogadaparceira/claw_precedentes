@@ -5,7 +5,13 @@ import json
 import pytest
 
 from claw_precedentes import leitura
-from claw_precedentes.leitura import itens_cancelados, motivo_sem_tese, repercussao_geral_negada
+from claw_precedentes.leitura import (
+    itens_cancelados,
+    marca_de_superado,
+    motivo_sem_tese,
+    repercussao_geral_negada,
+    rotulo_sem_tese,
+)
 from claw_precedentes.vocabulario import PASTA
 
 LISTA_SEM = "Sem repercussão geral (lista de teses)"
@@ -72,13 +78,33 @@ def test_so_vale_para_tese() -> None:
 def test_registro_conferido_so_com_o_mesmo_texto(monkeypatch: pytest.MonkeyPatch) -> None:
     tabela = {
         "prefixos": (),
+        "sufixos": (),
         "sem_conteudo": "x",
         "registros": {("TRT99:IRDR:9", "sha256:a"): "caso inventado"},
+        "rotulos": {("TRT99:IRDR:9", "sha256:a"): "Rótulo inventado"},
+        "superados": {("TRT99:IRDR:7", "sha256:c"): "(Tese superada)"},
     }
     monkeypatch.setattr(leitura, "_tabela_sem_tese", lambda: tabela)
     assert motivo_sem_tese("TRT99:IRDR:9", "TESE", "sha256:a", "Texto.") == "caso inventado"
     assert motivo_sem_tese("TRT99:IRDR:9", "TESE", "sha256:b", "Texto.") is None
     assert motivo_sem_tese("TRT99:IRDR:8", "TESE", "sha256:a", "Texto.") is None
+    # vale também para enunciado, mas não para questão
+    assert motivo_sem_tese("TRT99:IRDR:9", "ENUNCIADO", "sha256:a", "T.") == "caso inventado"
+    assert motivo_sem_tese("TRT99:IRDR:9", "QUESTAO", "sha256:a", "T.") is None
+    assert rotulo_sem_tese("TRT99:IRDR:9", "sha256:a") == "Rótulo inventado"
+    assert rotulo_sem_tese("TRT99:IRDR:9", "sha256:b") is None
+    assert marca_de_superado("TRT99:IRDR:7", "sha256:c") == "(Tese superada)"
+    assert marca_de_superado("TRT99:IRDR:7", "sha256:d") is None
+    assert marca_de_superado("TRT99:IRDR:7", None) is None
+
+
+def test_revisao_ainda_nao_publicada_so_no_fim_do_texto() -> None:
+    aviso = "Tese após  revisão: *AGUARDANDO a publicação do acórdão do julgamento de mérito"
+    esperado = "a revisão da tese foi julgada, e a fonte ainda não traz a tese nova"
+    assert _motivo(f"Tese antiga inventada.{aviso}.") == esperado
+    assert _motivo(f"Tese antiga inventada.\n{aviso}\n") == esperado
+    assert _motivo(f"{aviso}. Tese nova inventada.") is None
+    assert _motivo(f"Texto inventado. {aviso}.", "ENUNCIADO") is None
 
 
 def _itens(marca: str, texto: str = "") -> list[tuple[str, str | None, bool]]:
@@ -108,6 +134,24 @@ def _itens(marca: str, texto: str = "") -> list[tuple[str, str | None, bool]]:
         ("(item II da Súmula nº 99 cancelada)", []),
         ("(inserido o item II)", []),
         ("(cancelada)", []),
+        ("IRDR inventado<br> Item 2 CANCELADO pela Resolução 42/2024 de 4/3/2024", [("2", None)]),
+        ("cancelado o item 2", [("2", None)]),
+        (
+            "Cancelados os itens 1, 3.1 e 4 da Súmula nº 99",
+            [("1", None), ("3.1", None), ("4", None)],
+        ),
+        ("Item 2, alínea b, cancelado", []),
+        ("cancelado o item 2, alínea b", [("2", "b")]),
+        ("Item 2 da Súmula nº 99 cancelado", [("2", None)]),
+        # data, lei e número de súmula não são itens
+        ("cancelado o item 2, 5 de março de 2024", [("2", None)]),
+        ("cancelado o item 2, 5/3/2024", [("2", None)]),
+        ("cancelado o item 2, 5.3.2024", [("2", None)]),
+        ("cancelado o item 2 e 13.467/2017", [("2", None)]),
+        ("Súmula 2 cancelada em 5/3/2024", []),
+        ("cancelado em 5/3/2024 o Tema 2 pela Lei 13.467", []),
+        ("item 2 da Súmula nº 99 cancelada", []),
+        ("item 13.467 cancelado", []),
     ],
 )
 def test_formas_de_item_cancelado(marca: str, esperado: list[tuple[str, str | None]]) -> None:
@@ -127,6 +171,19 @@ def test_item_ainda_no_texto() -> None:
         ("III", None, True),
     ]
     assert _itens("(cancelado o item II)", corrido) == [("II", None, False)]
+
+
+def test_item_arabico_ainda_no_texto() -> None:
+    texto = (
+        "Tema inventado.\n1. Primeiro, com o item 7. do anexo.\n2) Segundo: a) x; b) y.\n"
+        "3 - Terceiro.\n3.1. Subitem.\n5.3.2024 é data.\n13.467 é lei.\n"
+    )
+    for item in ("1", "2", "3", "3.1"):
+        assert _itens(f"Item {item} cancelado", texto) == [(item, None, True)]
+    for item in ("4", "5", "5.3", "7", "13", "3.2"):
+        assert _itens(f"Item {item} cancelado", texto) == [(item, None, False)]
+    assert _itens("cancelado o item 2, alínea b", texto) == [("2", "b", True)]
+    assert _itens("cancelado o item 3, alínea b", texto) == [("3", "b", False)]
 
 
 def test_fontes_na_ordem_e_sem_repetir() -> None:

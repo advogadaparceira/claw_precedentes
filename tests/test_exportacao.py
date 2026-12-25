@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 import pytest
 
-from claw_precedentes import execucao, exportacao, registro
+from claw_precedentes import execucao, exportacao, leitura, registro
 from claw_precedentes.banco.conexao import abrir, abrir_para_migracao, agora_utc
 from claw_precedentes.banco.migracoes import aplicar
 from claw_precedentes.coleta.captura import guardar
@@ -367,3 +367,43 @@ def test_pandora_so_leva_tese_de_verdade(banco: tuple[sqlite3.Connection, Path])
     assert antiga["source_metadata"]["conta_como_vinculante"] is False
     assert antiga["source_metadata"]["conferido_em"] is None
     assert antiga["source_metadata"]["capturado_em"] < nova["source_metadata"]["capturado_em"]
+
+
+def test_superado_no_texto_so_enquanto_o_texto_for_o_mesmo(
+    banco: tuple[sqlite3.Connection, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conexao, pasta = banco
+    ext = "TJSP:IRDR:1"
+    _registrar(conexao, pasta, ext, "Tese. (Tese superada.)", situacao="Situação inventada")
+    antes = _linhas(conexao, pasta)[ext]
+    tabela = {**leitura._tabela_sem_tese(), "superados": {(ext, antes["sha256_texto"]): "x"}}
+    monkeypatch.setattr(leitura, "_tabela_sem_tese", lambda: tabela)
+    linha = _linhas(conexao, pasta)[ext]
+    assert linha["situacao"] == {
+        **antes["situacao"],
+        "convertida": "superado",
+        "rotulo": "Superado",
+    }
+    assert linha["conta_como_vinculante"] is False and linha["motivo_sem_tese"] is None
+    _registrar(conexao, pasta, ext, "Tese nova.", situacao="Situação inventada")
+    assert _linhas(conexao, pasta)[ext]["situacao"]["rotulo"] == antes["situacao"]["rotulo"]
+
+
+def test_relevancia_negada_que_transita_em_julgado(
+    banco: tuple[sqlite3.Connection, Path],
+) -> None:
+    conexao, pasta = banco
+    negada = "Não cabimento do recurso especial, com fixação de tese negativa"
+    for ext, situacoes in (
+        ("STJ:RESP_RELEVANCIA:8", (negada, "Trânsito em Julgado")),
+        ("STJ:RESP_RELEVANCIA:9", ("Trânsito em Julgado",)),
+    ):
+        for situacao in situacoes:
+            _registrar(conexao, pasta, ext, "Tese inventada.", situacao=situacao)
+            time.sleep(0.01)
+    linhas = _linhas(conexao, pasta)
+    oito, nove = linhas["STJ:RESP_RELEVANCIA:8"], linhas["STJ:RESP_RELEVANCIA:9"]
+    assert oito["situacao"]["literal"] == nove["situacao"]["literal"] == "Trânsito em Julgado"
+    assert (oito["efeito"], oito["conta_como_vinculante"]) == (None, False)
+    assert oito["situacao"]["rotulo"] == "Relevância negada"
+    assert nove["conta_como_vinculante"] is True

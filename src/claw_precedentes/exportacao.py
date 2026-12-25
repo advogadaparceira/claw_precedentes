@@ -1,4 +1,4 @@
-"""Exportação canônica (contrato 1.1) e exportação no formato do ``pandora_96`` (029 e 036).
+"""Exportação canônica (contrato 1.1) e exportação no formato do ``pandora_96`` (029, 036, 037).
 
 A exportação só lê o banco; a única escrita é a linha de ``entrega`` que registra o que foi
 entregue. Versões marcadas com ``REVISAO_HUMANA`` "erro de extração corrigido" ficam fora do
@@ -30,7 +30,13 @@ from claw_precedentes.efeito import (
     efeito_de,
     rotulo_da_situacao,
 )
-from claw_precedentes.leitura import itens_cancelados, motivo_sem_tese, repercussao_geral_negada
+from claw_precedentes.leitura import (
+    itens_cancelados,
+    marca_de_superado,
+    motivo_sem_tese,
+    repercussao_geral_negada,
+    rotulo_sem_tese,
+)
 from claw_precedentes.vocabulario import (
     ValorForaDoVocabulario,
     converter_especie,
@@ -208,12 +214,14 @@ def _uso(
     texto_tipo: str | None,
     sha256_texto: str | None,
     campos_fonte: dict[str, Any] | None,
+    literais: list[str | None],
 ) -> dict[str, Any]:
     """Efeito, alcance e o que se pode afirmar do texto; ``rotulo`` vai para ``situacao``."""
-    especie, court_name = enunciado["especie"], enunciado["court_name"]
+    ext, especie = enunciado["external_id"], enunciado["especie"]
+    court_name = enunciado["court_name"]
     literal, convertida = situacao["literal"], situacao["convertida"]
-    efeito = efeito_de(especie, court_name, literal, campos_fonte)
-    sem_tese = motivo_sem_tese(enunciado["external_id"], texto_tipo, sha256_texto, texto)
+    efeito = efeito_de(especie, court_name, literal, campos_fonte, literais)
+    sem_tese = motivo_sem_tese(ext, texto_tipo, sha256_texto, texto)
     itens = itens_cancelados(campos_fonte, literal, texto)
     return {
         "efeito": efeito.valor,
@@ -224,7 +232,16 @@ def _uso(
         ),
         "motivo_sem_tese": sem_tese,
         "itens_cancelados": [asdict(i) for i in itens],
-        "rotulo": rotulo_da_situacao(especie, literal, convertida, campos_fonte, sem_tese, itens),
+        "rotulo": rotulo_da_situacao(
+            especie,
+            literal,
+            convertida,
+            campos_fonte,
+            sem_tese,
+            itens,
+            literais,
+            rotulo_sem_tese(ext, sha256_texto),
+        ),
     }
 
 
@@ -260,6 +277,7 @@ def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator
         ext = enunciado["external_id"]
         validas = [v for v in versoes.get(ext, []) if v["id"] not in erradas]
         situacao: dict[str, Any] = {"literal": None, "convertida": None, "data": None}
+        literais: list[str | None] = []
         captura_da_coleta: int | None = None
         for evento in eventos.get(ext, []):
             if evento["tipo"] in ("COLETA", "MUDANCA_SITUACAO"):
@@ -271,6 +289,7 @@ def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator
                     "convertida": dados.get("situacao_convertida"),
                     "data": evento["criado_em"],
                 }
+                literais.append(situacao["literal"])
         vigente = validas[-1] if validas else None
         texto = None
         if vigente is not None:
@@ -281,7 +300,9 @@ def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator
         origem = origens.montar(
             ext, vigente["captura_id"] if vigente else captura_da_coleta, campos_fonte
         )
-        uso = _uso(enunciado, situacao, texto, texto_tipo, sha256_texto, campos_fonte)
+        if marca_de_superado(ext, sha256_texto) is not None:
+            situacao["convertida"] = "superado"
+        uso = _uso(enunciado, situacao, texto, texto_tipo, sha256_texto, campos_fonte, literais)
         situacao["rotulo"] = uso.pop("rotulo")
         familia = familia_do_tribunal(enunciado["court_name"])
         try:

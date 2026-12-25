@@ -136,3 +136,22 @@ def test_rotulo_com_alinea() -> None:
     assert ef.rotulo_da_situacao("SUMULA", "L", "alterado", None, None, itens) == (
         "Vigente, com item cancelado: I, VI (alínea b) e X"
     )
+
+
+def test_relevancia_negada_continua_depois_do_transito() -> None:
+    transito, antes = "Trânsito em Julgado", (REL_NEGADA, "Trânsito em Julgado")
+    assert ef.efeito_de("RESP_RELEVANCIA", "STJ", transito, None).valor == "VINCULANTE"
+    negada = ef.efeito_de("RESP_RELEVANCIA", "STJ", transito, None, antes)
+    assert negada == ef.Efeito(None, "relevância negada: não fixa tese de mérito")
+    rotulo = ef.rotulo_da_situacao("RESP_RELEVANCIA", transito, "vigente", None, None, [], antes)
+    assert rotulo == "Relevância negada"
+
+
+def test_rotulo_proprio_do_caso_conferido() -> None:
+    def rotulo(motivo: str | None) -> str:
+        return ef.rotulo_da_situacao(
+            "SUMULA_VINCULANTE", "L", "vigente", None, motivo, [], (), "Pendente de publicação"
+        )
+
+    assert rotulo("motivo inventado") == "Pendente de publicação"
+    assert rotulo(None) == "Vigente"
