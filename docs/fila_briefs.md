@@ -27,6 +27,7 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 21 | 037 | Registros que ainda contam como vinculantes sem dever | feito (7 registros corrigidos; 2.472 contam como vinculantes) |
 | 22 | 039 | Repetitivos do TST na entrega e na coleta semanal, e liberação do 038 | feito (2.696 contam como vinculantes, em 10.811 enunciados; TST na rodada semanal) |
 | 23 | 038 | Troca do modelo local para o gemma4, fila de memória e nova medição da classificação | feito, com pergunta (gemma4 aprovado na amostra: 86% na área e 82% em público/privado; a exportação leva os eventos da classificação) |
+| 24 | 040 | Classificação do acervo com o gemma4, fora da entrega aos outros projetos | em execução (aprovado pelo dono em 25/12/2026) |
 | — | 026 | Nova tentativa única: TST e TSE | feito (327 enunciados do TST coletados; TSE continua bloqueado, 403) |
 | — | 032 | Pangea/BNP do CNJ | aguardando: credencial de leitura do CNJ |
 | — | 033 | Sinais de terceiros | aguardando: decisão do dono sobre as fontes |
