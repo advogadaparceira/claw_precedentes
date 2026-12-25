@@ -675,7 +675,7 @@ ORDEM_TODAS: tuple[str, ...] = (
     "pangea:TRT24:IAC",
 )
 FORA_DE_TODAS: dict[str, str] = {
-    "tst-repetitivos": "nova tentativa única só pelo brief 026, por decisão do dono",
+    "tst-repetitivos": "coletado no brief 026; a entrada na rodada semanal aguarda decisão do dono",
 }
 
 
