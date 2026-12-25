@@ -1,18 +1,18 @@
-"""Classificação por IA local de ``legal_category_1`` e ``legal_category_2`` (briefs 031 e 038).
+"""Classificação por IA local da área do direito (briefs 031, 038 e 040).
 
 A IA nunca escreve nem altera texto jurídico: só escolhe valores dos vocabulários copiados do
 ``pandora_96`` e cita o trecho literal do enunciado que justifica a escolha. Tipo de ato e
-hierarquia vêm de tabela fixa e nunca passam pela IA (regra 12).
+hierarquia vêm de tabela fixa e nunca passam pela IA (regra 12). ``legal_category_1`` (público ou
+privado) também: sai da primeira área, por ``area_publico_privado.json``.
 
 Cada resposta é validada:
-- ``legal_category_1`` no vocabulário;
 - ``legal_category_2`` com 1 a 3 valores, todos no vocabulário;
 - ``trecho`` presente, literalmente, no texto (sem diferença de espaços);
 - ``confianca`` entre 0 e 1.
 
 Resposta válida: uma linha em ``classificacao`` e um evento ``CLASSIFICACAO``. Resposta
 inválida: só o evento ``CLASSIFICACAO`` com ``aceita`` falso e o motivo. Reclassificar nunca
-apaga a anterior.
+apaga a anterior. A classificação fica só no banco: a exportação não a leva.
 """
 
 from __future__ import annotations
@@ -32,11 +32,14 @@ from claw_precedentes.comum.llm import json_reparo
 from claw_precedentes.comum.llm.provedor import ProvedorLLM
 from claw_precedentes.ia.porteiro_cliente import SemVez
 from claw_precedentes.registro import gravar_evento
-from claw_precedentes.vocabulario import ler_json
+from claw_precedentes.vocabulario import ler_json, publico_ou_privado
 
-PROMPT_VERSAO = "cls_v1"
+PROMPT_VERSAO = "cls_v2"
 FERRAMENTA = "claw_precedentes.classificacao"
 MAX_CATEGORIAS = 3
+FREIO_ITENS = 500
+FREIO_REJEITADAS = 0.15
+"""O acervo para se mais que esta parte das primeiras ``FREIO_ITENS`` respostas for rejeitada."""
 
 
 def _codigos(nome: str) -> list[str]:
@@ -46,12 +49,11 @@ def _codigos(nome: str) -> list[str]:
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "legal_category_1": {"type": "string"},
         "legal_category_2": {"type": "array", "items": {"type": "string"}},
         "trecho": {"type": "string"},
         "confianca": {"type": "number"},
     },
-    "required": ["legal_category_1", "legal_category_2", "trecho", "confianca"],
+    "required": ["legal_category_2", "trecho", "confianca"],
 }
 
 
@@ -70,12 +72,10 @@ class Classificacao:
 
 
 def montar_prompt(texto: str, tribunal: str, especie: str) -> str:
-    """Prompt ``cls_v1``: vocabulários fechados, texto inteiro e saída em JSON."""
+    """Prompt ``cls_v2``: vocabulário fechado, texto inteiro e saída em JSON."""
     return (
         "Você classifica enunciados de jurisprudência brasileira por área do direito.\n"
-        "Responda só com JSON nos campos legal_category_1, legal_category_2, trecho e"
-        " confianca.\n"
-        f"- legal_category_1: exatamente um de: {', '.join(_codigos('legal_category_1'))}.\n"
+        "Responda só com JSON nos campos legal_category_2, trecho e confianca.\n"
         f"- legal_category_2: de 1 a {MAX_CATEGORIAS} valores, só desta lista, o mais central"
         f" primeiro: {', '.join(_codigos('legal_category_2'))}.\n"
         "- trecho: copie, sem alterar uma letra, a frase do enunciado que justifica a área.\n"
@@ -91,13 +91,10 @@ def _espacos(texto: str) -> str:
 
 
 def validar(resposta: str, texto: str) -> Classificacao:
-    """Valida a resposta do modelo contra os vocabulários e o texto."""
+    """Valida a resposta do modelo contra o vocabulário e o texto; público/privado vem da tabela."""
     dados = json_reparo.carregar(resposta)
     if dados is None:
         raise ClassificacaoRejeitada("resposta sem JSON legível")
-    categoria_1 = dados.get("legal_category_1")
-    if categoria_1 not in _codigos("legal_category_1"):
-        raise ClassificacaoRejeitada(f"legal_category_1 fora do vocabulário: {categoria_1!r}")
     categorias_2 = dados.get("legal_category_2")
     if not isinstance(categorias_2, list) or not 1 <= len(categorias_2) <= MAX_CATEGORIAS:
         raise ClassificacaoRejeitada(f"legal_category_2 inválida: {categorias_2!r}")
@@ -114,7 +111,8 @@ def validar(resposta: str, texto: str) -> Classificacao:
         raise ClassificacaoRejeitada(f"confianca inválida: {confianca!r}")
     if not 0 <= float(confianca) <= 1:
         raise ClassificacaoRejeitada(f"confianca fora de 0 a 1: {confianca!r}")
-    return Classificacao(str(categoria_1), [str(c) for c in categorias_2], trecho, float(confianca))
+    areas = [str(c) for c in categorias_2]
+    return Classificacao(publico_ou_privado(areas[0]), areas, trecho, float(confianca))
 
 
 @dataclass(frozen=True)
@@ -194,6 +192,20 @@ def feitos(conexao: sqlite3.Connection, modelo: str, prompt_versao: str) -> set[
     return {int(v) for (v,) in (*aceitas, *eventos)}
 
 
+def muitas_rejeitadas(conexao: sqlite3.Connection, modelo: str, prompt_versao: str) -> bool:
+    """Freio: rejeitadas demais nas primeiras respostas deste modelo com este prompt."""
+    aceitas = [
+        bool(aceita)
+        for (aceita,) in conexao.execute(
+            "SELECT json_extract(dados_json, '$.aceita') FROM evento"
+            " WHERE tipo_evento = 'CLASSIFICACAO' AND json_extract(dados_json, '$.modelo') = ?"
+            " AND json_extract(dados_json, '$.prompt_versao') = ? ORDER BY id LIMIT ?",
+            (modelo, prompt_versao, FREIO_ITENS),
+        )
+    ]
+    return len(aceitas) == FREIO_ITENS and aceitas.count(False) > FREIO_REJEITADAS * FREIO_ITENS
+
+
 def amostra(todos: Iterable[Alvo], tamanho: int = 50) -> list[Alvo]:
     """Amostra reprodutível: os ``tamanho`` primeiros pelo sha256 do ``external_id``."""
     return sorted(todos, key=lambda a: hashlib.sha256(a.external_id.encode()).hexdigest())[:tamanho]
@@ -222,7 +234,11 @@ def classificar(
         )
         conexao.commit()
         return None
-    campos = {"legal_category_1": resultado.categoria_1, "legal_category_2": resultado.categorias_2}
+    campos = {
+        "legal_category_1": resultado.categoria_1,
+        "legal_category_1_origem": "tabela",
+        "legal_category_2": resultado.categorias_2,
+    }
     cursor = conexao.execute(
         "INSERT INTO classificacao (criado_em, modelo, prompt_versao, ferramenta, confianca,"
         " external_id, versao_id, campos_json, trechos_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -259,10 +275,11 @@ class VezAberta(Protocol):
 
 @dataclass
 class Rodada:
-    """O que foi respondido e, se a vez não veio, por quê."""
+    """O que foi respondido e por que parou antes do fim, se parou."""
 
     respostas: list[tuple[Alvo, Classificacao | None]] = field(default_factory=list)
     sem_vez: SemVez | None = None
+    freada: bool = False
 
 
 def classificar_fila(
@@ -271,20 +288,26 @@ def classificar_fila(
     fila: Sequence[Alvo],
     execucao_id: str,
     pedir_vez: Callable[[], AbstractContextManager[VezAberta]],
+    com_freio: bool = False,
 ) -> Rodada:
     """Classifica a fila com a vez na mão, e a devolve a quem espera entre um item e outro.
 
     Sem a vez, na entrada ou no meio, nada mais roda: o que falta fica para a próxima rodada.
+    ``com_freio`` para a rodada, e as seguintes, se ``muitas_rejeitadas``.
     """
-    rodada = Rodada()
-    while len(rodada.respostas) < len(fila):
+    modelo = provedor.identificador
+    rodada = Rodada(freada=com_freio and muitas_rejeitadas(conexao, modelo, PROMPT_VERSAO))
+    respondidas = len(feitos(conexao, modelo, PROMPT_VERSAO))
+    while not rodada.freada and len(rodada.respostas) < len(fila):
         try:
             with pedir_vez() as vez:
                 for alvo in fila[len(rodada.respostas) :]:
                     rodada.respostas.append(
                         (alvo, classificar(conexao, provedor, alvo, execucao_id))
                     )
-                    if vez.deve_devolver():
+                    if com_freio and respondidas + len(rodada.respostas) == FREIO_ITENS:
+                        rodada.freada = muitas_rejeitadas(conexao, modelo, PROMPT_VERSAO)
+                    if rodada.freada or vez.deve_devolver():
                         break
         except SemVez as motivo:
             rodada.sem_vez = motivo

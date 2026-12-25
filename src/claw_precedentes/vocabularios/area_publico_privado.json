@@ -1,0 +1,190 @@
+{
+  "versao": "1.0",
+  "origem": "regra do gabarito do brief 031; aprovada no brief 040. Áreas públicas pela lista daquele brief; privado para as demais.",
+  "areas": [
+    {
+      "codigo": "urbanistico",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "tributario",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "transito",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "trabalho",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "tecnologia_informacao",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "sindical",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "securitario",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "responsabilidade_civil",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "registral_notarial",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "reais",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "propriedade_intelectual",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "processo_trabalhista",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "processo_penal",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "processo_civil",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "previdenciario",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "pessoa_deficiencia",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "penal",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "obrigacoes",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "mulher",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "militar",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "maritimo",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "internacional_publico",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "internacional_privado",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "infraestrutura",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "imobiliario",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "idoso",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "financeiro",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "familia",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "espacial",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "empresarial",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "eleitoral",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "economico",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "direitos_humanos",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "digital",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "desportivo",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "crianca_adolescente",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "contratos",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "consumidor",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "constitucional",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "civil_parte_geral",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "canonico",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "bancario",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "ambiental",
+      "legal_category_1": "publico"
+    },
+    {
+      "codigo": "agrario",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "aeronautico",
+      "legal_category_1": "privado"
+    },
+    {
+      "codigo": "administrativo",
+      "legal_category_1": "publico"
+    }
+  ]
+}

@@ -498,6 +498,7 @@ def _classificar(args: argparse.Namespace) -> int:
                 fila,
                 exec_id,
                 lambda: vez_do_modelo(ia.MODELO_IA, porta=ia.PORTA_IA, projeto=ia.PROJETO),
+                com_freio=args.alcance == "acervo",
             )
         except httpx.HTTPError as erro:
             execucao.falhar(conexao, exec_id, "classificacao", args.alcance, contagens, repr(erro))
@@ -509,6 +510,8 @@ def _classificar(args: argparse.Namespace) -> int:
         contagens["faltam"] = len(fila) - len(rodada.respostas)
         if rodada.sem_vez is not None:
             contagens["sem_a_vez"] = str(rodada.sem_vez)
+        if rodada.freada:
+            contagens["freada"] = True
         execucao.concluir(conexao, exec_id, "classificacao", args.alcance, contagens)
     finally:
         provedor.fechar()
@@ -535,6 +538,14 @@ def _classificar(args: argparse.Namespace) -> int:
     )
     print(json.dumps(contagens, ensure_ascii=False))
     print(f"relatório: {destino}")
+    if rodada.freada:
+        print(
+            f"PAROU: mais de {classificacao.FREIO_REJEITADAS:.0%} das primeiras"
+            f" {classificacao.FREIO_ITENS} respostas foram rejeitadas;"
+            f" faltam: {contagens['faltam']}",
+            file=sys.stderr,
+        )
+        return 4
     if rodada.sem_vez is None:
         return 0
     comando = ["uv", "run", "python", "-m", "claw_precedentes.cli", "classificar", args.alcance]

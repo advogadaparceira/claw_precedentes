@@ -110,6 +110,14 @@ def carregar(nome: str) -> Vocabulario:
     return Vocabulario(nome, str(dados["versao"]), str(dados["origem"]), valores)
 
 
+def publico_ou_privado(area: str) -> str:
+    """``legal_category_1`` de uma área (``legal_category_2``), pela tabela fixa (brief 040)."""
+    for linha in ler_json("area_publico_privado")["areas"]:
+        if linha["codigo"] == area:
+            return str(linha["legal_category_1"])
+    raise ValorForaDoVocabulario(f"área sem público/privado na tabela: {area!r}")
+
+
 def familia_do_tribunal(court_name: str) -> str:
     """Família do tribunal (STF, STJ, TRF, TJ, TJM...) a partir do ``court_name``."""
     carregar("court_name").exigir(court_name)

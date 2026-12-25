@@ -14,6 +14,7 @@ from claw_precedentes.comum.llm.falso import ProvedorFalso
 from claw_precedentes.config import Config
 from claw_precedentes.ia import ollama, porteiro_cliente
 from claw_precedentes.ia.porteiro_cliente import SemVez
+from claw_precedentes.vocabulario import ValorForaDoVocabulario, ler_json, publico_ou_privado
 
 TEXTO = "É devido o adicional noturno ao servidor público. Texto inventado."
 
@@ -40,7 +41,6 @@ def banco(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, Path, str]]:
 
 def _resposta(**campos: object) -> str:
     base: dict[str, object] = {
-        "legal_category_1": "publico",
         "legal_category_2": ["administrativo"],
         "trecho": "É devido o adicional noturno ao servidor público.",
         "confianca": 0.9,
@@ -58,21 +58,28 @@ def test_classificacao_valida_grava(banco: tuple[sqlite3.Connection, Path, str])
     linha = conexao.execute(
         "SELECT modelo, prompt_versao, confianca, campos_json FROM classificacao"
     ).fetchone()
-    assert tuple(linha)[:3] == ("ollama:falso", "cls_v1", 0.9)
-    assert json.loads(linha[3])["legal_category_1"] == "publico"
+    assert tuple(linha)[:3] == ("ollama:falso", "cls_v2", 0.9)
+    esperado = {
+        "legal_category_1": "publico",
+        "legal_category_1_origem": "tabela",
+        "legal_category_2": ["administrativo"],
+    }
+    assert json.loads(linha[3]) == esperado
     evento = json.loads(
         conexao.execute(
             "SELECT dados_json FROM evento WHERE tipo_evento = 'CLASSIFICACAO'"
         ).fetchone()[0]
     )
     assert evento["aceita"] is True
+    assert {k: evento[k] for k in esperado} == esperado
+    assert "legal_category_1" not in provedor.chamadas[0]
+    assert "legal_category_1" not in json.dumps(classificacao.SCHEMA)
     assert "Enunciado:\n" + TEXTO in provedor.chamadas[0]
 
 
 @pytest.mark.parametrize(
     ("campos", "motivo"),
     [
-        ({"legal_category_1": "misto"}, "legal_category_1 fora"),
         ({"legal_category_2": ["inventado"]}, "legal_category_2 fora"),
         ({"legal_category_2": []}, "legal_category_2 inválida"),
         ({"trecho": "frase que não está no texto"}, "trecho não está"),
@@ -93,6 +100,59 @@ def test_resposta_invalida_e_rejeitada(
         ).fetchone()[0]
     )
     assert evento["aceita"] is False and motivo in evento["motivo"]
+
+
+def test_publico_privado_vem_da_primeira_area_e_nao_da_ia() -> None:
+    resposta = _resposta(legal_category_1="público", legal_category_2=["trabalho", "tributario"])
+    assert classificacao.validar(resposta, TEXTO).categoria_1 == "privado"
+
+
+def test_toda_area_esta_na_tabela_uma_vez() -> None:
+    tabela = ler_json("area_publico_privado")["areas"]
+    codigos = [linha["codigo"] for linha in tabela]
+    assert sorted(codigos) == sorted(v["codigo"] for v in ler_json("legal_category_2")["valores"])
+    assert len(codigos) == len(set(codigos)) == 46
+    assert {linha["legal_category_1"] for linha in tabela} == {"publico", "privado"}
+    assert sum(linha["legal_category_1"] == "publico" for linha in tabela) == 16
+    assert publico_ou_privado("trabalho") == "privado"
+    with pytest.raises(ValorForaDoVocabulario):
+        publico_ou_privado("inventada")
+
+
+@pytest.mark.parametrize(("ruins", "freada"), [(2, False), (3, True)])
+def test_freio_do_acervo(
+    banco: tuple[sqlite3.Connection, Path, str],
+    monkeypatch: pytest.MonkeyPatch,
+    ruins: int,
+    freada: bool,
+) -> None:
+    conexao, pasta, exec_id = banco
+    (alvo,) = classificacao.alvos(conexao, pasta)
+    for n in range(2, 14):
+        enunciado = registro.Enunciado(f"TJSC:SUMULA:{n}", "TJSC", "SUMULA", None, str(n), "f")
+        registro.registrar_versao(
+            conexao, pasta, enunciado, TEXTO, "ENUNCIADO", {}, _captura(conexao), exec_id
+        )
+    fila = [a for a in classificacao.alvos(conexao, pasta) if a != alvo]
+    monkeypatch.setattr(classificacao, "FREIO_ITENS", 10)
+    monkeypatch.setattr(classificacao, "FREIO_REJEITADAS", 0.2)
+    respostas = ["sem json"] * ruins + [_resposta()] * (12 - ruins)
+
+    def rodar(com_freio: bool) -> classificacao.Rodada:
+        provedor = ProvedorFalso(list(respostas), identificador="ollama:freio")
+        return classificacao.classificar_fila(conexao, provedor, fila, exec_id, _Vez, com_freio)
+
+    primeira = rodar(com_freio=True)
+    assert primeira.freada is freada
+    assert len(primeira.respostas) == (10 if freada else 12)
+    if freada:
+        # a próxima rodada também não anda; a amostra não usa o freio
+        assert rodar(com_freio=True).respostas == []
+        assert len(rodar(com_freio=False).respostas) == 12
+
+
+def _captura(conexao: sqlite3.Connection) -> int:
+    return int(conexao.execute("SELECT id FROM captura").fetchone()[0])
 
 
 def test_amostra_reprodutivel(banco: tuple[sqlite3.Connection, Path, str]) -> None:

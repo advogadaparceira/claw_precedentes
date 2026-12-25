@@ -259,7 +259,8 @@ def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator
     eventos: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for linha in conexao.execute(
         "SELECT id, criado_em, external_id, fonte_id, tipo_evento, dados_json, captura_id"
-        " FROM evento WHERE external_id IS NOT NULL ORDER BY criado_em, id"
+        " FROM evento WHERE external_id IS NOT NULL AND tipo_evento <> 'CLASSIFICACAO'"
+        " ORDER BY criado_em, id"
     ):
         eventos[linha["external_id"]].append(
             {

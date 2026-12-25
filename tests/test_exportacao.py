@@ -408,3 +408,22 @@ def test_relevancia_negada_que_transita_em_julgado(
     assert (oito["efeito"], oito["conta_como_vinculante"]) == (None, False)
     assert oito["situacao"]["rotulo"] == "Relevância negada"
     assert nove["conta_como_vinculante"] is True
+
+
+def test_respostas_da_ia_nao_saem_na_entrega(banco: tuple[sqlite3.Connection, Path]) -> None:
+    conexao, pasta = banco
+    exec_id = _registrar(conexao, pasta, "TJSC:SUMULA:1", "Texto inventado.")
+    ontem = datetime(2026, 1, 1, tzinfo=UTC)
+    antes = exportacao.exportar_canonico(conexao, pasta, ontem)
+    for tipo in ("CLASSIFICACAO", "REVISAO_HUMANA"):
+        dados = {"legal_category_2": ["trabalho"], "nota": "inventada"}
+        registro.gravar_evento(conexao, tipo, dados, exec_id, external_id="TJSC:SUMULA:1")
+        conexao.commit()
+        depois = exportacao.exportar_canonico(conexao, pasta, se_mudou=True)
+        # a classificação não muda a entrega; os outros eventos continuam nela
+        assert depois.mudou is (tipo == "REVISAO_HUMANA")
+        assert (depois.caminho == antes.caminho) is (tipo == "CLASSIFICACAO")
+    linhas = map(json.loads, depois.caminho.read_text(encoding="utf-8").splitlines())
+    (linha,) = [x for x in linhas if x["external_id"] == "TJSC:SUMULA:1"]
+    tipos = [e["tipo"] for e in linha["eventos"]]
+    assert "CLASSIFICACAO" not in tipos and "REVISAO_HUMANA" in tipos and "COLETA" in tipos
