@@ -1,37 +1,95 @@
 # Execução do brief 038 — Troca do modelo local para o gemma4
 
-Data: 2026-12-25. Modo automático (`AGENTS`, seção 7).
+Data: 2026-12-25. Modo automático (`AGENTS`, seção 7), com aprovação do dono na mesma data.
 
-**Resultado:** **parado na fase 2.** O brief pede algo que o `AGENTS` proíbe. Nenhum código foi alterado, e nenhum modelo foi chamado.
+**Resultado:** o `gemma4:12b-mlx` passou na etapa A: **86% na área e 82% em público/privado**, contra o mínimo de 80%. A etapa B não foi necessária. O acervo não foi classificado: falta a decisão do dono.
 
-## O conflito
+**Um item do aceite não foi atendido:** a exportação mudou (ver "Pergunta ao dono").
 
-| O que diz | Onde |
+Código no commit `dc645c5`. A primeira tentativa, no mesmo dia, parou porque a cópia exata do cliente do porteiro reprovava no teste de guarda. O brief 039 abriu a exceção.
+
+## Medição
+
+Mesmos 50 enunciados, mesmo prompt (`cls_v1`) e mesmo gabarito do brief 031. Só o modelo mudou.
+
+| Medida | qwen2.5:7b | gemma4:12b-mlx (etapa A) | Etapa B |
+|---|---|---|---|
+| Área, sobre os 50 | 60% (30) | **86% (43)** | não rodou |
+| Público/privado, sobre os 50 | 52% (26) | **82% (41)** | não rodou |
+| Área, sobre as respondidas | 62% | 91% | — |
+| Público/privado, sobre as respondidas | 54% | 87% | — |
+| Rejeitadas | 2 | 3 | — |
+| Tempo por enunciado (mediana) | 4,4 s | 1,4 s | — |
+
+### Erros do gemma4
+
+| Erro | Enunciados |
 |---|---|
-| Copiar `porteiro_cliente.py` **sem editar** para `src/claw_precedentes/ia/` | brief 038, especificação 4 |
-| Nenhum caminho absoluto de máquina no repositório; um teste garante isso | `AGENTS`, seção 5, e `tests/test_guarda.py` |
+| Área: usou `trabalho` no lugar de administrativo, tributário e processo do trabalho | `STJ:SUMULA:275`, `STJ:TEMA_REPETITIVO:1174`, `TRT08:SUMULA:31` |
+| Área: usou `tributario` no lugar de constitucional ou financeiro | `STF:TEMA_RG:98` |
+| Só público/privado | `TRT18:SUMULA:8`, `STJ:SUMULA:464`, `TST:PRECEDENTE_NORMATIVO:39`, `TRT08:IRDR:21` |
+| Rejeitada: o trecho citado não está no texto | `TST:OJ:SDI1:326`, `TST:OJ:SDI1:286` |
+| Rejeitada: respondeu "público", com acento, fora do vocabulário | `TST:SUMULA:153` |
 
-- A linha 38 do arquivo do porteiro (versão 0.4.0) traz o caminho absoluto da pasta do usuário nesta máquina. Com a cópia exata, o teste de guarda reprova e o gate não fica verde.
-- `tests/test_guarda.py` e o `AGENTS` não estão no escopo do brief. Mudar qualquer um dos dois é decisão do dono (parada 5, e seção 6 do `AGENTS`).
-- O resto do arquivo passa: `ruff`, formato e `mypy` estrito, sem nenhuma exceção. O sha256 é o que o brief espera.
+### Até onde o número vale
+
+- **A margem é larga.** Com 50 enunciados, 82% é compatível com um acerto real entre cerca de 69% e 90%; e 86%, entre cerca de 74% e 93%.
+- **O gabarito foi escrito pelo Claude** no brief 031, antes de ver as respostas. Nenhum advogado o conferiu.
+- **Rejeitadas:** 3 em 50. No acervo, seriam cerca de 640 enunciados sem classificação.
+
+## Tempo estimado do acervo
+
+**Cerca de 4 horas** para 10.699 textos, a 1,4 s cada, com a memória livre. Se outro projeto pedir a vez, o programa a devolve entre um item e outro e continua depois. Nenhum texto passa de 11.094 caracteres, e a leitura inteira foi provada até 24.301.
 
 ## Pergunta ao dono
 
-Como resolver?
+**A exportação deve levar o histórico da classificação por IA?**
 
-- **(a) Exceção no teste de guarda, só para esse arquivo (recomendada).** O teste aceita `ia/porteiro_cliente.py` enquanto o sha256 dele for o da cópia registrada em `VERSOES_COPIADAS.toml`. Qualquer outro arquivo, ou essa cópia editada, continua reprovado. Exige incluir `tests/test_guarda.py` no escopo e uma frase na seção 5 do `AGENTS`.
-- **(b) Corrigir na origem.** O `porteiro_local` passa a montar o caminho pela pasta do usuário, e este projeto copia a versão nova. É a solução mais limpa, mas depende de outro projeto e muda o arquivo que os demais já copiaram.
+- O aceite 7 esperava "sem mudança" em `exportar canonico --se-mudou`. Foi gerado `canonico_20261225-211425.jsonl`, e `ULTIMA.json` já aponta para ele.
+- **Motivo:** o campo `eventos` do contrato 1.1 traz todos os eventos do enunciado, inclusive os `CLASSIFICACAO`. Isso já acontecia com os 50 do qwen desde 01/12. Agora são 100.
+- **Efeito hoje:** nenhum outro campo mudou, em nenhum dos 10.811 registros. A exportação do `pandora_96` não traz esses eventos.
+- **Efeito se o acervo for classificado:** `trf6` e `pet_sint` receberiam a classificação dentro de `eventos`, sem ela ter sido liberada para entrega.
 
-## O que já foi conferido
+Opções:
 
-| Item | Situação em 2026-12-25, 15h43 |
-|---|---|
-| `gemma4:12b-mlx` na porta 11434 | instalado; digest começa por `ded7a2735003`, como o brief espera |
-| Memória | livre: nenhum modelo carregado e ninguém na fila do porteiro |
-| Amostra de 01/12 | 50 pares `external_id` e `versao_id` presentes no relatório |
+- **(a) Tirar os eventos `CLASSIFICACAO` da exportação (recomendada).** Um brief curto altera `exportacao.py` e o contrato. Deve vir antes de classificar o acervo.
+- **(b) Deixar como está.** O contrato já promete todos os eventos, e quem lê precisa ignorá-los.
 
-**Atenção ao retomar:** o aceite 7 do brief espera que `exportar canonico --se-mudou` responda "sem mudança". Depois da coleta do brief 026 (repetitivos do TST), é preciso gerar a exportação nova antes.
+`exportacao.py` está fora do escopo deste brief, e por isso não foi alterado.
+
+## Aceite
+
+| # | Item | Resultado |
+|---|---|---|
+| 1 | Gate | verde, 545 testes |
+| 2 | Testes com respostas falsas | todos os casos do brief |
+| 3 | `qwen` ou `11435` em `src/`, `scripts/` e `config/` | nenhuma ocorrência |
+| 4 | Prova real nos três tamanhos | aprovada |
+| 5 | Mesmos 50 pares de 01/12 | sim, por `--do-relatorio` |
+| 6 | Linhas antigas do banco | intactas em todas as tabelas; as 48 do qwen continuam |
+| 7 | Exportação "sem mudança" | **não**: 50 eventos novos em `eventos` |
+| 8 | `porteiro fila` sem este projeto ao fim | sim |
+
+### Prova real (`scripts/provar_gemma4.py`)
+
+| Caracteres | Tokens lidos | Caracteres por token | Códigos |
+|---|---|---|---|
+| 6.246 | 1.564 | 3,99 | certos |
+| 12.235 | 3.053 | 4,01 | certos |
+| 24.301 | 6.188 | 3,93 | certos |
+| 24.301, repetido | 6.188 | 3,93 | certos |
+
+O maior número foi 4,01, abaixo de 5: o divisor 6 fica. A repetição mostra que a contagem não cai quando o Ollama reaproveita o texto anterior.
+
+Rodar a amostra uma segunda vez não chamou o modelo: 50 já feitos, 0 faltando.
+
+## Para o porteiro_local
+
+Este projeto saiu da porta 11435 e usa só a **11434**, com o `gemma4:12b-mlx`, pelo `porteiro_cliente.py` 0.4.0. O mapa de portas do `INTEGRACAO.md` ainda o lista na 11435, e a mudança é feita lá. O `CLAUDE.md` global do dono tem a mesma lista.
 
 ## Decisões tomadas sem o dono
 
-Nenhuma.
+1. **O arquivo `canonico_20261225-211425.jsonl` ficou.** Ele é válido e está registrado na tabela `entrega`.
+2. **"Público" com acento continua rejeitado.** Aceitar a variante depois de ver o resultado mudaria a medição.
+3. **A constante do divisor se chama `DIVISOR_DE_LEITURA`.** O nome com "token" seguido de sinal de igual reprovava na busca por segredo do teste de guarda.
+4. **`classificar` perdeu a opção `--lote`.** A vez agora é por rodada, com devolução entre um item e outro.

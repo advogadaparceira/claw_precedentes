@@ -285,17 +285,17 @@ Se o site mudar de layout e a coleta quebrar, o sistema registra a quebra, mostr
 ### 11.2 Como a IA roda nesta máquina
 
 - **Máquina:** MacBook Pro M5 Pro, 48 GB de memória unificada, macOS.
-- **Ollama compartilhado.** Antes de cada lote, uma consulta ao `porteiro`, nunca por item, conforme `porteiro_local/docs/INTEGRACAO.md`:
+- **Ollama compartilhado.** O programa entra na fila de memória do `porteiro` uma vez por rodada, nunca por item, conforme `porteiro_local/docs/INTEGRACAO.md`. Entre um item e outro, devolve a vez se outro projeto espera e chegou a hora. Os códigos do `porteiro cabe`:
 
-  | Código | Significa | O que o coletor faz |
+  | Código | Significa | O que o projeto faz |
   |---|---|---|
   | 0 | Cabe | Roda |
-  | 1 | Não cabe sem tirar outro modelo da memória | Consulta de novo a cada minuto por até 15 minutos; depois roda e registra "rodou com memória cheia segundo o porteiro" |
+  | 1 | Outro modelo está na memória, ou a vez é de outro projeto | Não roda, deixa pendente e avisa |
   | 2 | O Ollama da porta não respondeu | Registra e segue o comportamento de Ollama fora do ar; nunca inicia nem reinicia o Ollama |
-  | 3 | Erro de uso ou falha do porteiro | Segue como se o porteiro não existisse e registra aviso |
+  | 3 | Erro de uso ou falha do porteiro | Só roda se não houver outro modelo de texto na memória |
 
-- **Porta 11435**, o servidor fixo mantido pelo LaunchAgent `com.ollama.cervello`, sempre ligado, porque os lotes são agendados e não podem depender do Ollama.app aberto.
-- **Modelo único:** o mesmo que o M02.4 do `pandora_96` usa para classificar, hoje `qwen2.5:7b`, para que a classificação coincida nos dois bancos. Se a comparação de modelos do `pandora_96` (brief 079) trocar o modelo, o coletor acompanha por brief. Temperatura 0.
+- **Porta 11434**, a mesma dos demais projetos, por decisão do dono de 24/12/2026 (brief 038). O servidor da 11435 será desligado.
+- **Modelo único:** o mesmo que o `pandora_96` usa para classificar, hoje `gemma4:12b-mlx` (brief 038). Se o `pandora_96` trocar o modelo, este projeto acompanha por brief. Temperatura 0.
 - **Interface de chamada:** a `ProvedorLLM` do `jurimetria_comum`, com reparo de JSON e provedor falso para testes.
 
 ### 11.3 Duplicidade
@@ -555,5 +555,5 @@ Para não reabrir as mesmas discussões nas próximas versões.
 | Par tipo de ato + hierarquia no lugar de vocabulário próprio de tipos | Expressa quase tudo sem campos novos |
 | Nomes e listas dos campos iguais aos do `pandora_96` | Mesma língua na família |
 | Classificação de domínios com a lista e o método do M02.4 | Mesmo resultado nos dois bancos |
-| Modelo único igual ao do M02.4 (hoje `qwen2.5:7b`) | Coincidência da classificação; menos memória ocupada |
+| Modelo único igual ao do M02.4 (hoje `gemma4:12b-mlx`) | Coincidência da classificação; menos memória ocupada |
 | Esteira de processamento do `pandora_96` não copiada | Modularidade |
