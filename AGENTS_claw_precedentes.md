@@ -53,7 +53,7 @@ Cada regra tem teste automatizado. Brief que contrarie uma regra para e reporta,
 - `logging`, sem `print`, exceto na saída do comando de linha de comando.
 - Código do `jurimetria_comum` é **copiado, nunca importado**, com o cabeçalho de origem e versão. A versão copiada fica em `src/claw_precedentes/comum/VERSOES_COPIADAS.toml`.
 - Vocabulários ficam em arquivos, não em código (`src/claw_precedentes/vocabularios/`).
-- Nenhum dado real, caminho absoluto de máquina ou segredo no repositório. Os testes usam dados sintéticos. Um teste de guarda garante isso.
+- Nenhum dado real, caminho absoluto de máquina ou segredo no repositório. Os testes usam dados sintéticos. Um teste de guarda garante isso. Única exceção: a cópia exata de `porteiro_cliente.py`, conferida pelo sha256 registrado em `VERSOES_COPIADAS.toml`.
 - Dados (banco, originais, TXT) ficam em `dados/`, fora do git.
 - IA local só pelo módulo de classificação, sempre com consulta ao `porteiro` antes de cada lote (`~/github/porteiro_local/docs/INTEGRACAO.md`). Os briefs 001 a 023 não usam IA.
 
@@ -79,7 +79,7 @@ Os briefs são processados pela fila `docs/fila_briefs.md`, em ordem, sem espera
 O Claude Code só para e pergunta ao dono nestes casos:
 
 1. o total lido diverge do total informado pela fonte;
-2. duas fontes oficiais mostram textos diferentes para o mesmo enunciado (salvo diferença só de espaços);
+2. duas fontes oficiais mostram textos diferentes para o mesmo enunciado (salvo diferença só de espaços ou do ponto final);
 3. o texto exigiria ajuste fora das regras de extração aprovadas (`html_v1`, `pdf_pypdf_v1`, `rtf_v1`, corte de pontas, retirada da marca de situação);
 4. é preciso escolher nível na escala do `pandora_96` ou criar tipo de documento ou espécie;
 5. é preciso alterar documento canônico (`AGENTS`, plano, roteiro, padrão de coleta, contrato do identificador) além do que o próprio brief autoriza.

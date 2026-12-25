@@ -1,6 +1,6 @@
 # ESTADO ATUAL — claw_precedentes
 
-**Versão:** 8 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas, TST súmulas e TST repetitivos); demais fontes em 2026-12-01
+**Versão:** 9 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas, TST súmulas e TST repetitivos); demais fontes em 2026-12-01
 
 ## 1. O que o software faz
 
@@ -11,14 +11,14 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Peça | Onde está | Estado | Medição |
 |---|---|---|---|
 | Plano versão 4 | `docs/plano_claw_precedentes_v4_2026-11-28.md` | aguardando deliberação do comitê | — |
-| Briefs 001 a 031 e 035 a 037 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 519 testes, GATE VERDE |
+| Briefs 001 a 031, 035 a 037 e 039 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 528 testes, GATE VERDE |
 | Banco append-only | `src/claw_precedentes/banco/` | pronto | — |
 | Contrato do identificador | `docs/contrato_identificador_v1.md` | versão 1.1 | — |
 | Memória dos sites (brief 027) | `registro.py`: `conferir_estrutura`, `fechar_memoria` | pronto em todas as fontes | 2 rodadas reais, 0 eventos falsos |
 | Comando `situacao` (brief 028) | `src/claw_precedentes/situacao.py` | pronto, só leitura | JSON em `dados/relatorios/` |
 | Conclusões da leitura (briefs 035 e 037) | `src/claw_precedentes/leitura.py`; `vocabularios/textos_sem_tese.json` | pronto; calculado na leitura, sem alterar o banco | 488 temas com repercussão geral negada; 50 textos sem tese em vigor; 1 tese superada no texto; 10 enunciados com item cancelado |
 | Classificação por IA (brief 031) | `classificacao.py`, `ia/`; `classificar amostra \| acervo` | pronto; parado na amostra (concordância 62%) | 48 classificações de amostra |
-| Exportação (briefs 029, 036 e 037) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 10.484 enunciados na canônica, 2.472 contam como vinculantes; 9.523 TXT para o pandora_96 |
+| Exportação (briefs 029, 036, 037 e 039) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 10.811 enunciados na canônica, 2.696 contam como vinculantes; 9.849 TXT para o pandora_96 |
 | Cópia de segurança (brief 028) | `src/claw_precedentes/copia.py`; `copia-seguranca`, `restaurar-copia` | pronto; recusa sem `destino_copia` | prova real em pasta temporária: 9.804 arquivos conferidos |
 | `coletar todas` e coleta semanal (briefs 030 e 036; exporta quando há mudança) | `cli.py`; `scripts/coleta_semanal.sh`; `config/launchd/…plist.exemplo` | pronto; LaunchAgent não instalado (instalação do dono) | rodada real: 48 fontes, 0 falhas, 1h04min |
 | Repositório | `github.com/sidarta1975/claw_precedentes` | `main` igual a `origin/main` | — |
@@ -36,7 +36,7 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | TST | súmulas | Livro de Súmulas, OJs e PNs (RTF oficial, 26/09/2025) | 463 | 0 | `CERTIFICADO_COM_RESSALVAS` |
 | TST | OJs (Pleno 13, SBDI-1 421, SBDI-1T 79, SBDI-2 158, SDC 38) | idem | 709 (67 canceladas sem texto) | 0 | `CERTIFICADO_COM_RESSALVAS` |
 | TST | precedentes normativos | idem | 120 | 0 | `CERTIFICADO_COM_RESSALVAS` |
-| TST | IRR (322), IAC (3) e IRDR (2) | páginas do NUGEPAC | 327 (1 sem texto) | 0 | `CERTIFICADO_COM_RESSALVAS`; fora da rodada semanal |
+| TST | IRR (322), IAC (3) e IRDR (2) | páginas do NUGEPAC | 327 (1 sem texto) | 0 | `CERTIFICADO_COM_RESSALVAS` |
 | TSE | súmulas | página oficial e PDF em `www.tse.jus.br` | — | — | `SEM_COLETA_AUTOMATICA` (`robots.txt` responde 403, Akamai; relido em 2026-12-25) |
 | STM | súmulas | página oficial (`www.stm.jus.br/processos/sumulas`) | 18 (6 canceladas) | 0 | `CERTIFICADO_COM_RESSALVAS` (selo "Expirado"; conferir com Pangea/BNP) |
 | STM | temas repetitivos, IRDR, IAC | — | — | — | não encontrados em fonte permitida (`jurisprudencia.stm.jus.br` proíbe tudo) |
@@ -109,6 +109,7 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 ## 5. Decisões em vigor
 
 - Efeito em três valores (`VINCULANTE`, `OBSERVANCIA`, `ORIENTACAO`), ao lado da escala de níveis, que não muda (2026-12-24).
+- Tese julgada do TST sem acórdão publicado não conta como vinculante (2026-12-25).
 - Tema com repercussão geral negada não sai como `vigente` nem com efeito (2026-12-25).
 - Arquivo novo após a coleta semanal, só quando houver mudança; os antigos ficam (2026-12-25).
 - Banco próprio, só de acréscimo, independente de consumidor (2026-11-28).
@@ -128,8 +129,7 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 - Instalação do LaunchAgent da coleta semanal: comandos no relatório do brief 030 (2026-12-01).
 - Tabela de situação do STJ e lista de valores de `tipoPrecedente`: preencher depois da primeira coleta real (2026-11-29).
 - Súmulas do STJ: sem fonte automática; caminhos sem contornar o bloqueio são pedido ao STJ ou Pangea/BNP (2026-11-30).
-- Repetitivos do TST: decidir se entram na rodada semanal, e o ponto final do Tema 272; a exportação ainda não os inclui (2026-12-25).
-- Brief 038 (troca para o gemma4) parado: cópia do cliente do porteiro traz caminho absoluto da máquina (2026-12-25).
+- Repetitivos do TST: "Último Movimento" novo em IAC ou IRDR vira quebra até a tabela ser ampliada (2026-12-25).
 - Parada dos briefs 018 e 019: PDF em tabela de várias colunas (TRF2, TJSC, TJES) — regra por posição, só dados sem texto, ou Pangea/BNP (2026-12-01).
 - Súmulas do TRT6 aguardando o Pangea; conferência das súmulas dos TRTs 8, 9, 12 e 18 com as páginas oficiais (brief 020, 2026-12-01).
 - Pendências do brief 022: TRT16 (súmulas em PDF; IRDR/IAC no precedentesWeb); súmulas 1 e 2 do TRT11 com número inválido no Pangea (2026-12-01).

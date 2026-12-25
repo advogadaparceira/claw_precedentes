@@ -111,9 +111,10 @@ Frase para mostrar ao usuário. Vale a primeira que se aplica:
 3. "Cancelado" ou "Superado"
 4. "Sem tese firmada", ou "Pendente de publicação" na súmula vinculante ainda não publicada
 5. "Vigente, com item cancelado: I e X", com os itens do registro
-6. "Afetado: julgamento pendente" ou "Suspenso: julgamento pendente"
-7. "Revisado", "Alterado" ou "Vigente"
-8. "Situação não confirmada"
+6. "Julgado: aguardando a publicação do acórdão", nos repetitivos do TST; a tese não conta como vinculante até a publicação
+7. "Afetado: julgamento pendente" ou "Suspenso: julgamento pendente"
+8. "Revisado", "Alterado" ou "Vigente"
+9. "Situação não confirmada"
 
 ### Receita `padronizar_v1`
 
