@@ -1,3 +1,5 @@
+> **Versão atual: 1.1**, em `docs/contrato_exportacao_v1_1.md` (2026-12-25). Este texto fica como registro da 1.0.
+
 # Contrato de exportação canônica — versão 1.0
 
 **Data:** 2026-12-01 · **Brief:** 029 · **Código:** `src/claw_precedentes/exportacao.py`

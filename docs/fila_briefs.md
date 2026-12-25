@@ -23,7 +23,7 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 17 | 029 | Exportação canônica e para o pandora_96 | feito, com parada: legal_case_type de CONTROVERSIA, PUIL e SIRDR do STJ (868 fora da exportação para o pandora_96) |
 | 18 | 031 | Classificação por IA offline | parado: concordância de 62% (área) e 54% (público/privado) na amostra de 50, abaixo de 80%; acervo não classificado |
 | 19 | 035 | Correção da situação dos precedentes: repercussão geral negada, textos que não são tese, temas do STJ sem tipo e itens cancelados | feito (488 temas negados, 46 textos sem tese, 40 temas do STJ sem tipo coletados, 9 enunciados com item cancelado), com pergunta: três registros fora das regras |
-| 20 | 036 | Exportação com origem completa, efeito e entrega semanal | pendente (aprovado pelo dono em 25/12/2026; depende do 035) |
+| 20 | 036 | Exportação com origem completa, efeito e entrega semanal | feito (contrato 1.1; 10.484 enunciados com origem completa, 2.478 contam como vinculantes); instalação do agendamento e destino da cópia são do dono |
 | — | 026 | Nova tentativa única: TST e TSE | aguardando: não antes de 07/12/2026 |
 | — | 032 | Pangea/BNP do CNJ | aguardando: credencial de leitura do CNJ |
 | — | 033 | Sinais de terceiros | aguardando: decisão do dono sobre as fontes |

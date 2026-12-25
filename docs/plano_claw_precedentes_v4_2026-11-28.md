@@ -362,6 +362,8 @@ O banco é a fonte de verdade. Cada consumidor recebe uma **exportação** com *
 
 A exportação real para o `pandora_96` só começa depois dos briefs dele que criam os tribunais (080), o identificador externo (081), a situação (082), a atualização sem documento novo (083), o campo de procedência (084) e os tipos `tese` e `enunciado` (086). Antes disso, o coletor guarda os dados e não exporta, para não criar documento duplicado nem ter documento recusado na entrada.
 
+> **Nota de 25/12/2026:** segundo a proposta de 24/12/2026 (`precedentes`, em `referencias`), os briefs 080 a 086 do `pandora_96` foram concluídos em 28/11/2026. A confirmação cabe ao próprio `pandora_96`.
+
 ### 14.4 Convivência com o que já está no `pandora_96`
 
 Decisões propostas, a confirmar pelo dono (anexo B):
@@ -409,6 +411,8 @@ Decisões propostas, a confirmar pelo dono (anexo B):
 | Consumidor muda de padrão | Exportação nova; o banco não muda |
 | Dependência de uma única pessoa | Documentos canônicos, testes, gate e etapa-padrão repetível |
 
+> **Nota de 25/12/2026, sobre "Duplicação no `pandora_96`":** segundo a proposta de 24/12/2026, os briefs 080 a 086 do `pandora_96` foram concluídos em 28/11/2026. A confirmação cabe ao próprio `pandora_96`. O preenchimento do identificador externo continua pendente.
+
 ## 18. Como medir o resultado
 
 | Indicador | Como se mede |
@@ -433,6 +437,8 @@ As metas numéricas serão fixadas ao fim da etapa 3.
 - **PostgreSQL, armazenamento de objetos, WARC, fila, painéis.** Descartadas por simplicidade.
 - **Modelo de embeddings para duplicidade.** Descartada: identidade e MinHash resolvem sem modelo.
 - **IA em nuvem.** Descartada: o requisito é funcionar offline.
+
+> **Nota de 25/12/2026, sobre "Vocabulário e tabela de força próprios":** o dono decidiu em 24/12/2026 o efeito em três valores (`VINCULANTE`, `OBSERVANCIA` e `ORIENTACAO`). Ele fica ao lado da escala de níveis, que não muda.
 
 ## 20. Deliberação
 
@@ -473,6 +479,8 @@ Um TXT por versão de enunciado, na pasta `raw/legal_case`, lido pelo módulo de
 | Conversores do M00 | Manter para as planilhas do dono; fontes oficiais pelo coletor |
 | Destino da cópia de segurança | Disco externo ou outro volume, a critério do dono |
 | Conflito sobre commitar documentos | Levar ao mantenedor de `referencias` |
+
+> **Nota de 25/12/2026:** a lista de níveis vinculantes perde a função. Quem precisa saber se um precedente vincula usa `conta_como_vinculante`, do contrato de exportação 1.1.
 
 ## Anexo C. Glossário mínimo
 

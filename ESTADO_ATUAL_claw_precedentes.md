@@ -1,6 +1,6 @@
 # ESTADO ATUAL — claw_precedentes
 
-**Versão:** 5 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas e TST súmulas); demais fontes em 2026-12-01
+**Versão:** 6 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas e TST súmulas); demais fontes em 2026-12-01
 
 ## 1. O que o software faz
 
@@ -11,16 +11,16 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Peça | Onde está | Estado | Medição |
 |---|---|---|---|
 | Plano versão 4 | `docs/plano_claw_precedentes_v4_2026-11-28.md` | aguardando deliberação do comitê | — |
-| Briefs 001 a 031 (exceto 026) e 035 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 445 testes, GATE VERDE |
+| Briefs 001 a 031 (exceto 026), 035 e 036 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 499 testes, GATE VERDE |
 | Banco append-only | `src/claw_precedentes/banco/` | pronto | — |
 | Contrato do identificador | `docs/contrato_identificador_v1.md` | versão 1.1 | — |
 | Memória dos sites (brief 027) | `registro.py`: `conferir_estrutura`, `fechar_memoria` | pronto em todas as fontes | 2 rodadas reais, 0 eventos falsos |
 | Comando `situacao` (brief 028) | `src/claw_precedentes/situacao.py` | pronto, só leitura | JSON em `dados/relatorios/` |
 | Conclusões da leitura (brief 035) | `src/claw_precedentes/leitura.py`; `vocabularios/textos_sem_tese.json` | pronto; calculado na leitura, sem alterar o banco | 488 temas com repercussão geral negada; 46 textos sem tese; 9 enunciados com item cancelado |
 | Classificação por IA (brief 031) | `classificacao.py`, `ia/`; `classificar amostra \| acervo` | pronto; parado na amostra (concordância 62%) | 48 classificações de amostra |
-| Exportação (brief 029) | `exportacao.py`; `exportar canonico`, `exportar pandora-96`; `docs/contrato_exportacao_v1.md` | pronto; importação real pelo pandora_96 aguarda os briefs 080 a 086 dele | 10.444 enunciados na canônica; 9.465 TXT para o pandora_96 |
+| Exportação (briefs 029 e 036) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 10.484 enunciados na canônica, 2.478 contam como vinculantes; 9.523 TXT para o pandora_96 |
 | Cópia de segurança (brief 028) | `src/claw_precedentes/copia.py`; `copia-seguranca`, `restaurar-copia` | pronto; recusa sem `destino_copia` | prova real em pasta temporária: 9.804 arquivos conferidos |
-| `coletar todas` e coleta semanal (brief 030) | `cli.py`; `scripts/coleta_semanal.sh`; `config/launchd/…plist.exemplo` | pronto; LaunchAgent não instalado (instalação do dono) | rodada real: 48 fontes, 0 falhas, 1h04min |
+| `coletar todas` e coleta semanal (briefs 030 e 036; exporta quando há mudança) | `cli.py`; `scripts/coleta_semanal.sh`; `config/launchd/…plist.exemplo` | pronto; LaunchAgent não instalado (instalação do dono) | rodada real: 48 fontes, 0 falhas, 1h04min |
 | Repositório | `github.com/sidarta1975/claw_precedentes` | `main` igual a `origin/main` | — |
 
 ### Acervo coletado (coletas reais de 2026-11-30 a 2026-12-25)
@@ -104,10 +104,13 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 
 | O quê | Motivo |
 |---|---|
-| Exportação real para o `pandora_96` | depende dos briefs 080 a 086 do `pandora_96` e do preenchimento do identificador externo nos 2.896 documentos da planilha do dono |
+| Importação no `pandora_96` | depende da confirmação, pelo próprio `pandora_96`, de que os briefs 080 a 086 foram concluídos, e do preenchimento do identificador externo nos 2.896 documentos da planilha do dono |
 
 ## 5. Decisões em vigor
 
+- Efeito em três valores (`VINCULANTE`, `OBSERVANCIA`, `ORIENTACAO`), ao lado da escala de níveis, que não muda (2026-12-24).
+- Tema com repercussão geral negada não sai como `vigente` nem com efeito (2026-12-25).
+- Arquivo novo após a coleta semanal, só quando houver mudança; os antigos ficam (2026-12-25).
 - Banco próprio, só de acréscimo, independente de consumidor (2026-11-28).
 - Padrão de dados e de classificação do `pandora_96` (2026-11-28).
 - Identificador estável `TRIBUNAL:ESPECIE[:ORGAO]:NUMERO`, órgão em segmento próprio (2026-11-29).
@@ -133,6 +136,7 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 - Pendências técnicas do brief 021: TJAL, TJPI, TJRO, TJTO, TJRR, TJAC; TJAM IAC e súmulas (2026-12-01).
 - Pendências técnicas do brief 019: TJMT (GraphQL), TJPA (portal JS), TJBA IRDR/IAC (formulário), TJMA IRDR (texto fora do HTML), TJCE IRDR (imagem) (2026-12-01).
 - Representativos de controvérsia da TRU6 e enunciados das Turmas Recursais da 6ª Região: fora do escopo do brief 018 (2026-12-01).
+- Questão dos temas da TNU, TJRJ, TJAM e TJPR: a fonte a traz separada, mas está fora da lista do brief 036 (2026-12-25).
 - Classificação (brief 031): parada por concordância abaixo de 80% na amostra (2026-12-01).
 - Exportação (brief 029): feita, ignorando versões com REVISAO_HUMANA; parada sobre o legal_case_type de CONTROVERSIA, PUIL e SIRDR do STJ (2026-12-01).
 - Súmulas do STM: conferir as 18 com o Pangea/BNP (2026-12-01).
