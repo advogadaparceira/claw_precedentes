@@ -61,6 +61,12 @@ ESPECIES = {
     "puil": "PUIL",
 }
 
+# Tema sem tipoPrecedente (brief 035): a relevância do recurso especial vale desde a vigência
+# da Lei 15.484/2026; antes dela, o número é de tema repetitivo.
+INICIO_RELEVANCIA = date(2026, 9, 3)
+SITUACOES_RELEVANCIA = ("Relevância reconhecida", "Não cabimento do recurso especial")
+ESPECIES_DE_TEMA = ("TEMA_REPETITIVO", "RESP_RELEVANCIA")
+
 
 # Formato de data das páginas do portal ("30 de novembro de 2026"), não vocabulário jurídico.
 MESES = {
@@ -105,6 +111,17 @@ def _chave(texto: str) -> str:
 
 def especie_de(tipo_precedente: str) -> str | None:
     return ESPECIES.get(_chave(tipo_precedente))
+
+
+def especie_sem_tipo(situacao: str, data_afetacao: str) -> tuple[str, int] | None:
+    """Espécie e número da regra (1 a 3) para ``tipoPrecedente`` vazio; ``None`` sem regra."""
+    if situacao.strip().startswith(SITUACOES_RELEVANCIA):
+        return "RESP_RELEVANCIA", 1
+    try:
+        data = date.fromisoformat(data_afetacao.strip()[:10])
+    except ValueError:
+        return None
+    return ("RESP_RELEVANCIA", 2) if data >= INICIO_RELEVANCIA else ("TEMA_REPETITIVO", 3)
 
 
 @dataclass(frozen=True)
@@ -496,6 +513,52 @@ def coletar(
     }
 
 
+def _especie_ja_gravada(conexao: sqlite3.Connection, especie: str, numero: str) -> str:
+    """Espécie com que o tema já está no banco; o identificador nunca muda (brief 035).
+
+    Tema repetitivo e relevância dividem a mesma numeração no STJ. Se o número já existe com
+    a outra espécie, vale a gravada.
+    """
+    if especie not in ESPECIES_DE_TEMA:
+        return especie
+    for candidata in (especie, *ESPECIES_DE_TEMA):
+        if mais_recente(conexao, "enunciado", "external_id", formar(TRIBUNAL, candidata, numero)):
+            return candidata
+    return especie
+
+
+def _anotar_tipo_informado(
+    conexao: sqlite3.Connection, external_id: str, tipo: str, captura_id: int, exec_id: str
+) -> bool:
+    """Grava uma vez que o STJ informou o tipo de um tema gravado sem ele; devolve se gravou.
+
+    Texto igual não gera versão, e os campos novos se perderiam: o evento ``LIGACAO`` os guarda.
+    """
+    versao = mais_recente(conexao, "versao_enunciado", "external_id", external_id)
+    if (
+        versao is None
+        or json.loads(versao["campos_fonte_json"]).get("_tipo_informado") is not False
+    ):
+        return False
+    ja = conexao.execute(
+        "SELECT 1 FROM evento WHERE external_id = ? AND tipo_evento = 'LIGACAO'"
+        " AND json_extract(dados_json, '$.tipo_informado') = ? LIMIT 1",
+        (external_id, tipo),
+    ).fetchone()
+    if ja is not None:
+        return False
+    registro.gravar_evento(
+        conexao,
+        "LIGACAO",
+        {"motivo": "tipo informado pelo STJ depois da coleta", "tipo_informado": tipo},
+        exec_id,
+        external_id,
+        FONTE_ID,
+        captura_id,
+    )
+    return True
+
+
 def _processar(
     conexao: sqlite3.Connection,
     pasta_dados: Path,
@@ -516,10 +579,19 @@ def _processar(
     situacao = campos.get("situacao")
     situacoes[situacao or ""] += 1
     especie = especie_de(tipo)
+    marcas: dict[str, Any] = {}
+    if not tipo.strip():
+        pela_regra = especie_sem_tipo(situacao or "", campos.get("dataPrimeiraAfetacao", ""))
+        if pela_regra is not None:
+            especie, regra = pela_regra
+            marcas = {"_tipo_informado": False, "_regra_do_tipo": regra}
+            contagens["sem_tipo_informado"] += 1
     if especie is None:
         return Rejeicao("QUEBRA_COLETA", f"tipoPrecedente desconhecido: {tipo!r}")
     try:
-        external_id = formar(TRIBUNAL, especie, campos.get("numeroPrecedente", ""))
+        numero_lido = campos.get("numeroPrecedente", "")
+        especie = _especie_ja_gravada(conexao, especie, numero_lido)
+        external_id = formar(TRIBUNAL, especie, numero_lido)
     except IdentificadorInvalido as erro:
         return Rejeicao("QUEBRA_COLETA", f"identificador: {erro}")
     if external_id in vistos:
@@ -535,8 +607,9 @@ def _processar(
         campo_texto, texto_tipo = CAMPO_QUESTAO, "QUESTAO"
     else:
         return Rejeicao("QUEBRA_COLETA", "sem teseFirmada nem questaoSubmetidaAJulgamento")
-    demais = {k: v for k, v in campos.items() if k != campo_texto}
+    demais: dict[str, Any] = {k: v for k, v in campos.items() if k != campo_texto}
     demais.update(leitura)
+    demais.update(marcas)
     numero = external_id.rsplit(":", 1)[1]
     resultado = registrar_versao(
         conexao,
@@ -552,6 +625,10 @@ def _processar(
     contagens["enunciados_novos"] += int(resultado.novo_enunciado)
     contagens["versoes_novas"] += int(resultado.nova_versao)
     contagens["mudancas_situacao"] += int(resultado.mudanca_situacao)
+    if tipo.strip():
+        contagens["tipos_informados_depois"] += int(
+            _anotar_tipo_informado(conexao, external_id, tipo, captura_id, exec_id)
+        )
     return None
 
 

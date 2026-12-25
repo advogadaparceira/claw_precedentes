@@ -463,3 +463,125 @@ def test_impressao_da_linha() -> None:
     assert a.impressao() == b.impressao()
     assert a.impressao() != c.impressao()
     assert d.impressao() != a.impressao()
+
+
+NEGADA = "Não cabimento do recurso especial, com fixação de tese negativa"
+
+
+def _linha(numero: str, tipo: str, data: str, situacao: str, tese: str = "") -> bytes:
+    campos = ["90", tipo, numero, data, "", situacao, "", f"Questão {numero}.", tese]
+    return (";".join(campos + [""] * 12) + "\r\n").encode()
+
+
+def _situacoes(conexao: sqlite3.Connection) -> dict[str, dict[str, object]]:
+    return {
+        r[0]: json.loads(r[1])
+        for r in conexao.execute(
+            "SELECT external_id, dados_json FROM evento WHERE tipo_evento = 'COLETA'"
+        )
+    }
+
+
+def _campos_de(conexao: sqlite3.Connection, external_id: str) -> dict[str, object]:
+    dados: dict[str, object] = json.loads(
+        conexao.execute(
+            "SELECT campos_fonte_json FROM versao_enunciado WHERE external_id = ?"
+            " ORDER BY id DESC LIMIT 1",
+            (external_id,),
+        ).fetchone()[0]
+    )
+    return dados
+
+
+@pytest.mark.parametrize(
+    ("situacao", "data", "esperado"),
+    [
+        ("Relevância reconhecida", "", ("RESP_RELEVANCIA", 1)),
+        ("Relevância reconhecida com reafirmação", "2020-01-01", ("RESP_RELEVANCIA", 1)),
+        (NEGADA, "2026-10-15", ("RESP_RELEVANCIA", 1)),
+        ("Trânsito em Julgado", "2026-09-03", ("RESP_RELEVANCIA", 2)),
+        ("Trânsito em Julgado", "2026-09-02", ("TEMA_REPETITIVO", 3)),
+        ("Trânsito em Julgado", "", None),
+        ("Afetado", "data inválida", None),
+    ],
+)
+def test_regras_do_tipo_vazio(situacao: str, data: str, esperado: tuple[str, int] | None) -> None:
+    assert stj.especie_sem_tipo(situacao, data) == esperado
+
+
+def test_tema_sem_tipo_e_coletado_com_a_regra(ambiente: Ambiente) -> None:
+    conexao, pasta, fonte, cliente = ambiente
+    fonte.csv += _linha("2001", "", "2024-01-05", "Trânsito em Julgado", "Tese inventada.")
+    fonte.csv += _linha("2002", "", "2026-10-15", NEGADA, "Tese negativa inventada.")
+    fonte.csv += _linha("2003", "", "2026-10-20", "Trânsito em Julgado", "Outra tese.")
+    fonte.csv += _linha("2004", "", "", "Afetado")
+    fonte.csv += _linha("2002", "", "2026-10-15", NEGADA, "Tese negativa inventada.")
+    resultado = stj.coletar(conexao, pasta, cliente)
+    coletas = _situacoes(conexao)
+    assert {e for e in coletas if ":200" in e} == {
+        "STJ:TEMA_REPETITIVO:2001",
+        "STJ:RESP_RELEVANCIA:2002",
+        "STJ:RESP_RELEVANCIA:2003",
+    }
+    assert coletas["STJ:RESP_RELEVANCIA:2002"]["situacao_convertida"] is None
+    for external_id, regra in (
+        ("STJ:TEMA_REPETITIVO:2001", 3),
+        ("STJ:RESP_RELEVANCIA:2002", 1),
+        ("STJ:RESP_RELEVANCIA:2003", 2),
+    ):
+        campos = _campos_de(conexao, external_id)
+        assert campos["_tipo_informado"] is False
+        assert campos["_regra_do_tipo"] == regra
+    assert "_tipo_informado" not in _campos_de(conexao, "STJ:TEMA_REPETITIVO:1001")
+    assert _tipos(conexao).count("QUEBRA_COLETA") == 1
+    assert _tipos(conexao).count("DUPLICIDADE") == 1
+    assert resultado["contagens"]["sem_tipo_informado"] == 4
+    antes = _contar(conexao)
+    stj.coletar(conexao, pasta, cliente)
+    assert _contar(conexao) == antes
+
+
+def test_tipo_informado_depois_nao_muda_o_identificador(ambiente: Ambiente) -> None:
+    conexao, pasta, fonte, cliente = ambiente
+    original = fonte.csv
+    sem_tipo = _linha("2003", "", "2026-10-20", "Trânsito em Julgado", "Tese inventada.")
+    fonte.csv = original + sem_tipo
+    stj.coletar(conexao, pasta, cliente)
+    antes = _contar(conexao)
+
+    # o STJ informa o tipo, com o mesmo texto: nenhum registro novo, só a anotação, uma vez
+    fonte.csv = original + sem_tipo.replace(b"90;;", b"90;Tema;")
+    for _ in range(2):
+        stj.coletar(conexao, pasta, cliente)
+        assert _contar(conexao) == {**antes, "evento": antes["evento"] + 1}
+    ligacao = conexao.execute(
+        "SELECT external_id, dados_json FROM evento WHERE tipo_evento = 'LIGACAO'"
+    ).fetchall()
+    assert [(r[0], json.loads(r[1])["tipo_informado"]) for r in ligacao] == [
+        ("STJ:RESP_RELEVANCIA:2003", "Tema")
+    ]
+
+    # com texto novo, a versão nova é do mesmo identificador e traz o tipo informado
+    fonte.csv = fonte.csv.replace(b"Tese inventada.", b"Tese inventada e revista.")
+    stj.coletar(conexao, pasta, cliente)
+    assert _contar(conexao)["enunciado"] == antes["enunciado"]
+    assert _campos_de(conexao, "STJ:RESP_RELEVANCIA:2003")["tipoPrecedente"] == "Tema"
+
+
+def test_situacao_que_muda_a_regra_nao_muda_o_identificador(ambiente: Ambiente) -> None:
+    conexao, pasta, fonte, cliente = ambiente
+    original = fonte.csv
+    fonte.csv = original + _linha("2005", "", "2024-01-05", "Afetado")
+    stj.coletar(conexao, pasta, cliente)
+    antes = _contar(conexao)["enunciado"]
+    fonte.csv = original + _linha("2005", "", "2024-01-05", "Relevância reconhecida")
+    stj.coletar(conexao, pasta, cliente)
+    assert _contar(conexao)["enunciado"] == antes
+    assert "STJ:TEMA_REPETITIVO:2005" in _situacoes(conexao)
+
+
+def test_iac_com_numero_de_tema_continua_iac(ambiente: Ambiente) -> None:
+    conexao, pasta, fonte, cliente = ambiente
+    fonte.csv += _linha("1001", "IAC", "2024-01-05", "Afetado")
+    stj.coletar(conexao, pasta, cliente)
+    assert "STJ:IAC:1001" in _situacoes(conexao)

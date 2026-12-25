@@ -141,7 +141,13 @@ def test_situacao_pela_lista(ambiente: Ambiente) -> None:
         ).fetchone()[0]
     )
     assert dois["situacao"] == "Sem repercussão geral (lista de teses)"
-    assert dois["situacao_convertida"] == "vigente"
+    assert dois["situacao_convertida"] is None
+    um = json.loads(
+        conexao.execute(
+            "SELECT dados_json FROM evento WHERE external_id = 'STF:TEMA_RG:1'"
+        ).fetchone()[0]
+    )
+    assert um["situacao_convertida"] == "vigente"
 
 
 def test_salto_explicado_uma_vez(ambiente: Ambiente) -> None:

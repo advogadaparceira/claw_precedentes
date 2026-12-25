@@ -107,3 +107,17 @@ def test_situacao_stj() -> None:
     assert v.converter_situacao("STJ", "Cancelado") == "cancelado"
     assert "Vinculada a Tema" in stj
     assert v.converter_situacao("STJ", "Vinculada a Tema") is None
+
+
+def test_negativas_nao_sao_vigentes() -> None:
+    assert v.converter_situacao("STF", "Sem repercussão geral (lista de teses)") is None
+    assert v.converter_situacao("STF", "Com repercussão geral (lista de teses)") == "vigente"
+    negada = "Não cabimento do recurso especial, com fixação de tese negativa"
+    assert v.converter_situacao("STJ", negada) is None
+
+
+def test_item_cancelado_do_tst_e_alterado() -> None:
+    for marca in ("(item I cancelado por lei inventada)", "(Itens I e II cancelados)"):
+        assert v.converter_situacao("TST", marca) == "alterado"
+        assert v.tem_raiz_de_situacao("TST", marca)
+    assert v.converter_situacao("TST", "(cancelada)") == "cancelado"

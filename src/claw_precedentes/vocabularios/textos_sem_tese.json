@@ -1,0 +1,29 @@
+{
+  "versao": "1.0",
+  "origem": "claw_precedentes, brief 035; textos gravados como TESE conferidos em 2026-12-25 sobre o acervo de 2026-12-01",
+  "observacao": "prefixos: comparados com o começo do texto, com espaços juntados e sem diferença de maiúsculas, nunca no meio do texto; sem_conteudo: texto sem nenhuma letra; registros: casos irregulares conferidos um a um, valem só para o par external_id e sha256_texto",
+  "prefixos": [
+    {"prefixo": "*aguardando a publicação do acórdão", "motivo": "a fonte aguarda a publicação do acórdão e ainda não traz a tese"},
+    {"prefixo": "não foi fixada tese", "motivo": "a fonte declara que não foi fixada tese"},
+    {"prefixo": "não fixada", "motivo": "a fonte declara que não foi fixada tese"},
+    {"prefixo": "não houve tese", "motivo": "a fonte declara que não foi fixada tese"},
+    {"prefixo": "não houve fixação de tese", "motivo": "a fonte declara que não foi fixada tese"},
+    {"prefixo": "irdr julgado prejudicado", "motivo": "incidente julgado prejudicado, sem tese"},
+    {"prefixo": "extinto sem resolução d", "motivo": "incidente extinto sem resolução do mérito"},
+    {"prefixo": "não admitido", "motivo": "incidente não admitido"},
+    {"prefixo": "inadmitido", "motivo": "incidente não admitido"},
+    {"prefixo": "irdr não admitido", "motivo": "incidente não admitido"},
+    {"prefixo": "[decisão]: não admitido", "motivo": "incidente não admitido"}
+  ],
+  "sem_conteudo": {
+    "regra": "texto sem nenhuma letra",
+    "motivo": "o campo da tese só traz pontuação ou número de processo"
+  },
+  "registros": [
+    {
+      "external_id": "TRT11:IRDR:3",
+      "sha256_texto": "sha256:2ba4181a14268f5f298b197d558e1f62eba0f8cd67a57e99c43464f2851ae271",
+      "motivo": "o texto declara nulos os atos processuais e extingue o feito sem resolução do mérito"
+    }
+  ]
+}

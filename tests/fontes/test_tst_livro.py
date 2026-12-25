@@ -17,6 +17,7 @@ from claw_precedentes.fontes import (
     tst_precedentes_normativos,
     tst_sumulas,
 )
+from claw_precedentes.leitura import itens_cancelados
 from claw_precedentes.vocabulario import converter_situacao
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "tst"
@@ -301,3 +302,25 @@ def test_reconversao_grava_so_mudanca_de_situacao(
     monkeypatch.undo()
     resultado = tst_sumulas.coletar(conexao, pasta, cliente, HOJE)
     assert resultado["contagens"].get("mudancas_situacao", 0) == 0
+
+
+def test_item_cancelado_no_cabecalho_vira_alterado(ambiente: Ambiente) -> None:
+    conexao, pasta, site, cliente = ambiente
+    rtf = site.conteudo[URL_RTF]
+    antes = b"ITENS INVENTADOS (nova reda\\'e7\\'e3o)"
+    assert antes in rtf
+    site.conteudo[URL_RTF] = rtf.replace(
+        antes, b"ITENS INVENTADOS (item I cancelado por lei inventada)"
+    )
+    tst_sumulas.coletar(conexao, pasta, cliente, HOJE)
+    coleta = _coleta(conexao, "TST:SUMULA:2")
+    assert coleta["situacao"] == "(item I cancelado por lei inventada)"
+    assert coleta["situacao_convertida"] == "alterado"
+    achados = itens_cancelados(
+        _campos(conexao, "TST:SUMULA:2"),
+        str(coleta["situacao"]),
+        _txt(conexao, pasta, "TST:SUMULA:2"),
+    )
+    assert [(i.item, i.alinea, i.no_texto_vigente) for i in achados] == [("I", None, True)]
+    segunda = tst_sumulas.coletar(conexao, pasta, cliente, HOJE)
+    assert segunda["contagens"].get("mudancas_situacao", 0) == 0
