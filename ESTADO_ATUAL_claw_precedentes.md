@@ -116,7 +116,7 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 - Padrão de dados e de classificação do `pandora_96` (2026-11-28).
 - Identificador estável `TRIBUNAL:ESPECIE[:ORGAO]:NUMERO`, órgão em segmento próprio (2026-11-29).
 - Nenhum `INSERT OR REPLACE` no código de gravação (2026-11-29).
-- Modelo local igual ao do M02.4 do `pandora_96`, porta 11435, com consulta ao `porteiro` (2026-11-28).
+- Modelo local igual ao do `pandora_96` (hoje `gemma4:12b-mlx`), na porta 11434, com a vez pedida ao `porteiro` (2026-12-25).
 
 ## 6. Regras próprias do projeto
 
