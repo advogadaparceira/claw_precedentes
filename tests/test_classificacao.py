@@ -1,25 +1,26 @@
 import json
 import sqlite3
-import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
 import pytest
 
-from claw_precedentes import classificacao, execucao, registro
+from claw_precedentes import classificacao, cli, execucao, registro
 from claw_precedentes.banco.conexao import abrir, abrir_para_migracao
 from claw_precedentes.banco.migracoes import aplicar
 from claw_precedentes.coleta.captura import guardar
 from claw_precedentes.comum.llm.falso import ProvedorFalso
-from claw_precedentes.ia import porteiro
+from claw_precedentes.config import Config
+from claw_precedentes.ia import ollama, porteiro_cliente
+from claw_precedentes.ia.porteiro_cliente import SemVez
 
 TEXTO = "É devido o adicional noturno ao servidor público. Texto inventado."
 
 
 @pytest.fixture
 def banco(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, Path, str]]:
-    caminho = tmp_path / "b.db"
+    caminho = tmp_path / cli.NOME_BANCO
     migracao = abrir_para_migracao(caminho)
     aplicar(migracao)
     migracao.close()
@@ -100,21 +101,125 @@ def test_amostra_reprodutivel(banco: tuple[sqlite3.Connection, Path, str]) -> No
     assert classificacao.amostra(todos, 50) == classificacao.amostra(list(reversed(todos)), 50)
 
 
-def _executor(codigos: list[int | str]) -> Callable[..., object]:
-    def executar(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
-        codigo = codigos.pop(0)
-        saida = "não é json" if codigo == "ruim" else json.dumps({"codigo_de_saida": codigo})
-        return subprocess.CompletedProcess([], 0, stdout=saida, stderr="")
+class _Vez:
+    """Vez de mentira: manda devolver depois de cada item."""
 
-    return executar
+    def __enter__(self) -> "_Vez":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def deve_devolver(self) -> bool:
+        return True
 
 
-def test_porteiro_regras() -> None:
-    dormidas: list[float] = []
-    assert porteiro.decidir("m", 11435, _executor([0]), dormidas.append).rodar
-    assert not porteiro.decidir("m", 11435, _executor([2]), dormidas.append).rodar
-    terceira = porteiro.decidir("m", 11435, _executor(["ruim"]), dormidas.append)
-    assert terceira.rodar and terceira.aviso is not None
-    cheia = porteiro.decidir("m", 11435, _executor([1] * 16), dormidas.append)
-    assert cheia.rodar and cheia.aviso == "rodou com memória cheia segundo o porteiro"
-    assert sum(dormidas) == 15 * 60
+def test_sem_a_vez_no_meio_continua_do_proximo(
+    banco: tuple[sqlite3.Connection, Path, str],
+) -> None:
+    conexao, pasta, exec_id = banco
+    (alvo,) = classificacao.alvos(conexao, pasta)
+    pedidos: list[int] = []
+
+    def pedir_vez() -> _Vez:
+        pedidos.append(1)
+        if len(pedidos) > 1:
+            raise SemVez("vez_nao_veio", "modelo")
+        return _Vez()
+
+    provedor = ProvedorFalso([_resposta()], identificador="ollama:novo")
+    rodada = classificacao.classificar_fila(conexao, provedor, [alvo, alvo], exec_id, pedir_vez)
+    assert len(rodada.respostas) == 1 and rodada.sem_vez is not None
+    versao = classificacao.PROMPT_VERSAO
+    assert classificacao.feitos(conexao, "ollama:novo", versao) == {alvo.versao_id}
+    # resposta de outro modelo com o mesmo prompt não conta como feita
+    assert classificacao.feitos(conexao, "ollama:outro", versao) == set()
+
+
+def test_rejeitada_conta_como_feita(banco: tuple[sqlite3.Connection, Path, str]) -> None:
+    conexao, pasta, exec_id = banco
+    (alvo,) = classificacao.alvos(conexao, pasta)
+    provedor = ProvedorFalso(["sem json"], identificador="ollama:novo")
+    assert classificacao.classificar(conexao, provedor, alvo, exec_id) is None
+    versao = classificacao.PROMPT_VERSAO
+    assert classificacao.feitos(conexao, "ollama:novo", versao) == {alvo.versao_id}
+    assert classificacao.feitos(conexao, "ollama:novo", "cls_outro") == set()
+
+
+def test_alvos_dos_pares(banco: tuple[sqlite3.Connection, Path, str]) -> None:
+    conexao, pasta, _ = banco
+    (alvo,) = classificacao.alvos(conexao, pasta)
+    pares = [(alvo.external_id, alvo.versao_id)]
+    assert classificacao.alvos_dos_pares(conexao, pasta, pares) == [alvo]
+    with pytest.raises(ValueError, match="não há a versão 999"):
+        classificacao.alvos_dos_pares(conexao, pasta, [(alvo.external_id, 999)])
+
+
+class _ProvedorDoComando(ProvedorFalso):
+    """No lugar do ``ProvedorOllama`` no comando: digest certo ou errado."""
+
+    digest_errado = False
+
+    def __init__(self, *_: object) -> None:
+        super().__init__([_resposta()] * 3, identificador="ollama:comando")
+
+    def conferir_modelo(self) -> None:
+        if self.digest_errado:
+            raise ollama.ModeloDiferente("digest esperado x, achado y")
+
+    def fechar(self) -> None:
+        return None
+
+
+@pytest.fixture
+def comando(
+    banco: tuple[sqlite3.Connection, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, list[bool]]:
+    """Linha de comando sobre o banco de teste; a lista diz se cada pedido de vez é aceito."""
+    conexao, pasta, _ = banco
+    conexao.commit()
+    config = Config(pasta, "robo@exemplo.invalid", 0, 0, 1, "INFO")
+    monkeypatch.setattr(cli, "carregar_config", lambda: config)
+    monkeypatch.setattr(cli, "configurar_log", lambda config: None)
+    monkeypatch.setattr(ollama, "ProvedorOllama", _ProvedorDoComando)
+    vezes: list[bool] = []
+
+    def vez_do_modelo(modelo: str, *, porta: int, projeto: str) -> _Vez:
+        assert (modelo, porta, projeto) == ("gemma4:12b-mlx", 11434, "claw_precedentes")
+        if not vezes.pop(0):
+            raise SemVez("vez_nao_veio", modelo, {"projeto": "outro", "modelo": "m"})
+        return _Vez()
+
+    monkeypatch.setattr(porteiro_cliente, "vez_do_modelo", vez_do_modelo)
+    return pasta, vezes
+
+
+def test_comando_sem_a_vez_avisa_e_continua_depois(
+    comando: tuple[Path, list[bool]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    pasta, vezes = comando
+    vezes.append(False)
+    assert cli.main(["classificar", "amostra"]) == 3
+    aviso = capsys.readouterr().err
+    assert "SEM A VEZ:" in aviso and "com a vez: outro" in aviso
+    assert "feitos: 0; faltam: 1; para continuar: uv run python -m" in aviso
+    assert "classificar amostra --tamanho 50" in aviso
+    vezes.append(True)
+    assert cli.main(["classificar", "amostra"]) == 0
+    # já feito: a fila está vazia e a vez nem é pedida
+    relatorio = max((pasta / "relatorios").glob("classificacao_amostra_*.json"))
+    capsys.readouterr()
+    assert cli.main(["classificar", "amostra", "--do-relatorio", str(relatorio)]) == 0
+    contagens = json.loads(capsys.readouterr().out.splitlines()[0])
+    assert (contagens["alvos"], contagens["ja_feitos"], contagens["faltam"]) == (1, 1, 0)
+
+
+def test_comando_com_outro_digest_nao_roda(
+    comando: tuple[Path, list[bool]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(_ProvedorDoComando, "digest_errado", True)
+    assert cli.main(["classificar", "amostra"]) == 2
+    assert "achado y" in capsys.readouterr().err
+    assert cli.main(["classificar", "acervo", "--do-relatorio", "x"]) == 2

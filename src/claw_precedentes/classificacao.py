@@ -1,4 +1,4 @@
-"""Classificação por IA local de ``legal_category_1`` e ``legal_category_2`` (brief 031).
+"""Classificação por IA local de ``legal_category_1`` e ``legal_category_2`` (briefs 031 e 038).
 
 A IA nunca escreve nem altera texto jurídico: só escolhe valores dos vocabulários copiados do
 ``pandora_96`` e cita o trecho literal do enunciado que justifica a escolha. Tipo de ato e
@@ -21,14 +21,16 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from claw_precedentes.banco.conexao import agora_utc
 from claw_precedentes.comum.llm import json_reparo
 from claw_precedentes.comum.llm.provedor import ProvedorLLM
+from claw_precedentes.ia.porteiro_cliente import SemVez
 from claw_precedentes.registro import gravar_evento
 from claw_precedentes.vocabulario import ler_json
 
@@ -155,6 +157,43 @@ def alvos(conexao: sqlite3.Connection, pasta_dados: Path) -> list[Alvo]:
     ]
 
 
+def alvos_dos_pares(
+    conexao: sqlite3.Connection, pasta_dados: Path, pares: Iterable[tuple[str, int]]
+) -> list[Alvo]:
+    """Alvos de pares ``(external_id, versao_id)`` já sorteados, na mesma ordem.
+
+    Vale a versão do par, mesmo que hoje haja outra. Par que não existe é erro.
+    """
+    achados = []
+    for external_id, versao_id in pares:
+        linha = conexao.execute(
+            "SELECT v.caminho_txt, e.court_name, e.especie FROM versao_enunciado v"
+            " JOIN enunciado e ON e.external_id = v.external_id"
+            " WHERE v.id = ? AND v.external_id = ?",
+            (versao_id, external_id),
+        ).fetchone()
+        if linha is None:
+            raise ValueError(f"não há a versão {versao_id} de {external_id}")
+        texto = (pasta_dados / linha["caminho_txt"]).read_bytes().decode("utf-8")
+        achados.append(Alvo(external_id, versao_id, linha["court_name"], linha["especie"], texto))
+    return achados
+
+
+def feitos(conexao: sqlite3.Connection, modelo: str, prompt_versao: str) -> set[int]:
+    """Versões já respondidas por este modelo com este prompt, aceitas ou rejeitadas."""
+    aceitas = conexao.execute(
+        "SELECT versao_id FROM classificacao WHERE modelo = ? AND prompt_versao = ?",
+        (modelo, prompt_versao),
+    )
+    eventos = conexao.execute(
+        "SELECT json_extract(dados_json, '$.versao_id') FROM evento"
+        " WHERE tipo_evento = 'CLASSIFICACAO' AND json_extract(dados_json, '$.modelo') = ?"
+        " AND json_extract(dados_json, '$.prompt_versao') = ?",
+        (modelo, prompt_versao),
+    )
+    return {int(v) for (v,) in (*aceitas, *eventos)}
+
+
 def amostra(todos: Iterable[Alvo], tamanho: int = 50) -> list[Alvo]:
     """Amostra reprodutível: os ``tamanho`` primeiros pelo sha256 do ``external_id``."""
     return sorted(todos, key=lambda a: hashlib.sha256(a.external_id.encode()).hexdigest())[:tamanho]
@@ -208,3 +247,46 @@ def classificar(
     )
     conexao.commit()
     return resultado
+
+
+class VezAberta(Protocol):
+    """O que a rodada usa da vez na fila de memória."""
+
+    def deve_devolver(self) -> bool:
+        """Se é hora de sair e pedir a vez de novo."""
+        ...
+
+
+@dataclass
+class Rodada:
+    """O que foi respondido e, se a vez não veio, por quê."""
+
+    respostas: list[tuple[Alvo, Classificacao | None]] = field(default_factory=list)
+    sem_vez: SemVez | None = None
+
+
+def classificar_fila(
+    conexao: sqlite3.Connection,
+    provedor: ProvedorLLM,
+    fila: Sequence[Alvo],
+    execucao_id: str,
+    pedir_vez: Callable[[], AbstractContextManager[VezAberta]],
+) -> Rodada:
+    """Classifica a fila com a vez na mão, e a devolve a quem espera entre um item e outro.
+
+    Sem a vez, na entrada ou no meio, nada mais roda: o que falta fica para a próxima rodada.
+    """
+    rodada = Rodada()
+    while len(rodada.respostas) < len(fila):
+        try:
+            with pedir_vez() as vez:
+                for alvo in fila[len(rodada.respostas) :]:
+                    rodada.respostas.append(
+                        (alvo, classificar(conexao, provedor, alvo, execucao_id))
+                    )
+                    if vez.deve_devolver():
+                        break
+        except SemVez as motivo:
+            rodada.sem_vez = motivo
+            break
+    return rodada

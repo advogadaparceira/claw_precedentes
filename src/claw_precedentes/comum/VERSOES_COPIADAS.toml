@@ -14,3 +14,10 @@ data = "2026-11-28"
 modulos = ["provedor", "json_reparo", "falso"]
 # extracao.py não foi copiado: depende de esquemas/validador e de texto/corte e texto/trecho.
 # Entra no brief de classificação, junto com essas dependências.
+
+# Cópia exata de porteiro_local/cliente/porteiro_cliente.py, em ia/. O teste de guarda confere o
+# sha256: a cópia não se edita; para mudar, muda-se na origem e copia-se de novo.
+[porteiro_cliente]
+versao = "0.4.0"
+data = "2026-12-25"
+sha256 = "43ffa6bde534fdef449d9d5fda4e5c168c8e6bd88e2d0d7396fae2927ee485dc"

@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from claw_precedentes import __version__, execucao, registro
@@ -447,66 +448,83 @@ def _exportar(args: argparse.Namespace) -> int:
     return 0
 
 
-MODELO_IA = "qwen2.5:7b"
-PORTA_IA = 11435
-NUM_CTX_IA = 8192
+def _pares_do_relatorio(caminho: Path) -> list[tuple[str, int]]:
+    itens = json.loads(caminho.read_text(encoding="utf-8"))["itens"]
+    return [(str(i["external_id"]), int(i["versao_id"])) for i in itens]
 
 
 def _classificar(args: argparse.Namespace) -> int:
+    import shlex
     from datetime import UTC, datetime
 
-    from claw_precedentes import classificacao
-    from claw_precedentes.ia import porteiro
-    from claw_precedentes.ia.ollama import ProvedorOllama
+    import httpx
 
+    from claw_precedentes import classificacao, ia
+    from claw_precedentes.ia.ollama import ModeloDiferente, ProvedorOllama
+    from claw_precedentes.ia.porteiro_cliente import vez_do_modelo
+
+    if args.do_relatorio and args.alcance != "amostra":
+        print("--do-relatorio só vale para a amostra", file=sys.stderr)
+        return 2
     config = carregar_config()
     configurar_log(config)
     _preparar_banco(config)
+    provedor = ProvedorOllama(ia.MODELO_IA, ia.DIGEST_IA, ia.PORTA_IA, ia.NUM_CTX_IA)
     conexao = abrir(config.pasta_dados / NOME_BANCO)
-    provedor = ProvedorOllama(MODELO_IA, PORTA_IA, NUM_CTX_IA)
     try:
-        todos = classificacao.alvos(conexao, config.pasta_dados)
-        if args.alcance == "amostra":
-            fila = classificacao.amostra(todos, args.tamanho)
+        try:
+            provedor.conferir_modelo()
+        except (ModeloDiferente, httpx.HTTPError) as erro:
+            print(f"classificação não iniciada: {erro}", file=sys.stderr)
+            return 2
+        if args.do_relatorio:
+            pares = _pares_do_relatorio(Path(args.do_relatorio))
+            escolhidos = classificacao.alvos_dos_pares(conexao, config.pasta_dados, pares)
         else:
-            feitos = {
-                int(v)
-                for (v,) in conexao.execute(
-                    "SELECT versao_id FROM classificacao WHERE prompt_versao = ?",
-                    (classificacao.PROMPT_VERSAO,),
-                )
-            }
-            fila = [a for a in todos if a.versao_id not in feitos]
+            escolhidos = classificacao.alvos(conexao, config.pasta_dados)
+            if args.alcance == "amostra":
+                escolhidos = classificacao.amostra(escolhidos, args.tamanho)
+        feitos = classificacao.feitos(conexao, provedor.identificador, classificacao.PROMPT_VERSAO)
+        fila = [a for a in escolhidos if a.versao_id not in feitos]
         exec_id = execucao.iniciar(conexao, "classificacao", args.alcance)
-        contagens: dict[str, Any] = {"alvos": len(fila), "aceitas": 0, "rejeitadas": 0}
-        avisos: list[str] = []
-        resultados: list[dict[str, Any]] = []
-        for inicio in range(0, len(fila), args.lote):
-            decisao = porteiro.decidir(MODELO_IA, PORTA_IA)
-            if decisao.aviso:
-                avisos.append(decisao.aviso)
-            if not decisao.rodar:
-                contagens["parado_por"] = decisao.aviso
-                break
-            for alvo in fila[inicio : inicio + args.lote]:
-                resultado = classificacao.classificar(conexao, provedor, alvo, exec_id)
-                contagens["aceitas" if resultado else "rejeitadas"] += 1
-                resultados.append(
-                    {
-                        "external_id": alvo.external_id,
-                        "versao_id": alvo.versao_id,
-                        "legal_category_1": resultado.categoria_1 if resultado else None,
-                        "legal_category_2": resultado.categorias_2 if resultado else None,
-                        "confianca": resultado.confianca if resultado else None,
-                        "trecho": resultado.trecho if resultado else None,
-                        "texto": alvo.texto[:600],
-                    }
-                )
-        contagens["avisos_porteiro"] = avisos
+        contagens: dict[str, Any] = {
+            "alvos": len(escolhidos),
+            "ja_feitos": len(escolhidos) - len(fila),
+        }
+        try:
+            rodada = classificacao.classificar_fila(
+                conexao,
+                provedor,
+                fila,
+                exec_id,
+                lambda: vez_do_modelo(ia.MODELO_IA, porta=ia.PORTA_IA, projeto=ia.PROJETO),
+            )
+        except httpx.HTTPError as erro:
+            execucao.falhar(conexao, exec_id, "classificacao", args.alcance, contagens, repr(erro))
+            print(f"classificação interrompida: o Ollama falhou ({erro!r})", file=sys.stderr)
+            return 2
+        aceitas = sum(1 for _, resposta in rodada.respostas if resposta is not None)
+        contagens["aceitas"] = aceitas
+        contagens["rejeitadas"] = len(rodada.respostas) - aceitas
+        contagens["faltam"] = len(fila) - len(rodada.respostas)
+        if rodada.sem_vez is not None:
+            contagens["sem_a_vez"] = str(rodada.sem_vez)
         execucao.concluir(conexao, exec_id, "classificacao", args.alcance, contagens)
     finally:
         provedor.fechar()
         conexao.close()
+    resultados = [
+        {
+            "external_id": alvo.external_id,
+            "versao_id": alvo.versao_id,
+            "legal_category_1": resposta.categoria_1 if resposta else None,
+            "legal_category_2": resposta.categorias_2 if resposta else None,
+            "confianca": resposta.confianca if resposta else None,
+            "trecho": resposta.trecho if resposta else None,
+            "texto": alvo.texto[:600],
+        }
+        for alvo, resposta in rodada.respostas
+    ]
     pasta = config.pasta_dados / "relatorios"
     pasta.mkdir(parents=True, exist_ok=True)
     carimbo = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
@@ -517,7 +535,19 @@ def _classificar(args: argparse.Namespace) -> int:
     )
     print(json.dumps(contagens, ensure_ascii=False))
     print(f"relatório: {destino}")
-    return 0
+    if rodada.sem_vez is None:
+        return 0
+    comando = ["uv", "run", "python", "-m", "claw_precedentes.cli", "classificar", args.alcance]
+    if args.do_relatorio:
+        comando += ["--do-relatorio", args.do_relatorio]
+    elif args.alcance == "amostra":
+        comando += ["--tamanho", str(args.tamanho)]
+    print(
+        f"SEM A VEZ: {rodada.sem_vez}; feitos: {len(rodada.respostas)};"
+        f" faltam: {contagens['faltam']}; para continuar: {shlex.join(comando)}",
+        file=sys.stderr,
+    )
+    return ia.CODIGO_SEM_A_VEZ
 
 
 def _copia_seguranca(args: argparse.Namespace) -> int:
@@ -768,11 +798,15 @@ def montar_parser() -> argparse.ArgumentParser:
     )
     p_exportar.set_defaults(funcao=_exportar)
     p_classificar = sub.add_parser(
-        "classificar", help="classifica por IA local (porteiro antes de cada lote)"
+        "classificar", help="classifica por IA local, com a vez na fila de memória do porteiro"
     )
     p_classificar.add_argument("alcance", choices=["amostra", "acervo"])
     p_classificar.add_argument("--tamanho", type=int, default=50)
-    p_classificar.add_argument("--lote", type=int, default=200)
+    p_classificar.add_argument(
+        "--do-relatorio",
+        metavar="ARQUIVO",
+        help="repete a amostra de um relatório anterior, com as mesmas versões de texto",
+    )
     p_classificar.set_defaults(funcao=_classificar)
     p_copia = sub.add_parser("copia-seguranca", help="copia banco, capturas e textos")
     p_copia.set_defaults(funcao=_copia_seguranca)
