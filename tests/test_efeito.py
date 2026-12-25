@@ -3,8 +3,8 @@
 import pytest
 
 from claw_precedentes import efeito as ef
-from claw_precedentes.leitura import ItemCancelado
-from claw_precedentes.vocabulario import ValorForaDoVocabulario, ler_json
+from claw_precedentes.leitura import SITUACOES_SEM_ACORDAO, ItemCancelado
+from claw_precedentes.vocabulario import ValorForaDoVocabulario, converter_situacao, ler_json
 
 RG_NEGADA = "Sem repercussão geral (lista de teses)"
 REL_NEGADA = "Não cabimento do recurso especial, com fixação de tese negativa"
@@ -155,3 +155,10 @@ def test_rotulo_proprio_do_caso_conferido() -> None:
 
     assert rotulo("motivo inventado") == "Pendente de publicação"
     assert rotulo(None) == "Vigente"
+
+
+def test_rotulo_de_julgado_sem_acordao() -> None:
+    for literal in SITUACOES_SEM_ACORDAO:
+        assert converter_situacao("TST", literal) == "afetado"
+        rotulo = ef.rotulo_da_situacao("TEMA_REPETITIVO", literal, "afetado", None, None, [])
+        assert rotulo == "Julgado: aguardando a publicação do acórdão"

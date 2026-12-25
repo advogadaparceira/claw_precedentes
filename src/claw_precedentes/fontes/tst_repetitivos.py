@@ -3,7 +3,8 @@
 - **IRR:** texto da coluna "Tese/Questão Jurídica" da "Tabela Completa". Tema que está
   também na página "Precedentes Vinculantes" é ``TESE`` com situação
   ``Precedente vinculante (lista oficial do TST)``; os demais são ``QUESTAO`` com
-  situação ``Tema afetado (tabela completa do TST)``.
+  situação ``Tema afetado (tabela completa do TST)``. Se "Último Movimento" informa que o
+  acórdão aguarda publicação, a situação diz isso, e o tema não conta como vinculante (039).
 - **IAC e IRDR:** mesma estrutura de tabela. Tipo de texto e situação vêm do literal de
   "Último Movimento" por tabela fixa (``MOVIMENTOS``); literal fora dela é
   ``QUEBRA_COLETA``. Célula de tese só com ``(Incidente inadmitido)`` é enunciado sem texto
@@ -35,6 +36,7 @@ from claw_precedentes.coleta.captura import guardar
 from claw_precedentes.coleta.http import AcessoProibido, ClienteHttp, FalhaDeAcesso
 from claw_precedentes.extracao_html import aparar_pontas, texto_html_v1
 from claw_precedentes.identificador import formar
+from claw_precedentes.leitura import TST_JULGADO_SEM_ACORDAO, TST_VINCULANTE_SEM_ACORDAO
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +50,7 @@ URL_IRDR = "https://www.tst.jus.br/web/guest/nugep-sp/resolucao-demandas-repetit
 SITUACAO_VINCULANTE = "Precedente vinculante (lista oficial do TST)"
 SITUACAO_AFETADO = "Tema afetado (tabela completa do TST)"
 INADMITIDO = "(Incidente inadmitido)"
+SEM_ACORDAO = "aguardando a publicação do acórdão"
 METODO_TEXTO = "html_v1+pontas"
 CORTE_PONTAS = "espaço, espaço inseparável (U+00A0), tabulação, CR e LF no começo e no fim"
 COLUNAS_FIXAS = (
@@ -249,9 +252,12 @@ def classificar(tabela: Tabela, linha: Linha, vinculantes: set[str]) -> Classifi
     """Tipo de texto e situação da linha pela regra da tabela."""
     texto = linha.texto("Tese/Questão Jurídica")
     if tabela.especie == "TEMA_REPETITIVO":
+        sem_acordao = SEM_ACORDAO in linha.rotulo("Último Movimento").casefold()
         if linha.numero in vinculantes:
-            return Classificacao("TESE", SITUACAO_VINCULANTE, texto)
-        return Classificacao("QUESTAO", SITUACAO_AFETADO, texto)
+            situacao = TST_VINCULANTE_SEM_ACORDAO if sem_acordao else SITUACAO_VINCULANTE
+            return Classificacao("TESE", situacao, texto)
+        situacao = TST_JULGADO_SEM_ACORDAO if sem_acordao else SITUACAO_AFETADO
+        return Classificacao("QUESTAO", situacao, texto)
     if " ".join(texto.split()) == INADMITIDO:
         return Classificacao(None, INADMITIDO, "")
     movimento = linha.rotulo("Último Movimento")

@@ -369,12 +369,13 @@ def test_pandora_so_leva_tese_de_verdade(banco: tuple[sqlite3.Connection, Path])
     assert antiga["source_metadata"]["capturado_em"] < nova["source_metadata"]["capturado_em"]
 
 
+@pytest.mark.parametrize("tipo", ["TESE", "QUESTAO"])
 def test_superado_no_texto_so_enquanto_o_texto_for_o_mesmo(
-    banco: tuple[sqlite3.Connection, Path], monkeypatch: pytest.MonkeyPatch
+    banco: tuple[sqlite3.Connection, Path], monkeypatch: pytest.MonkeyPatch, tipo: str
 ) -> None:
     conexao, pasta = banco
     ext = "TJSP:IRDR:1"
-    _registrar(conexao, pasta, ext, "Tese. (Tese superada.)", situacao="Situação inventada")
+    _registrar(conexao, pasta, ext, "Tese. (Tese superada.)", tipo, "Situação inventada")
     antes = _linhas(conexao, pasta)[ext]
     tabela = {**leitura._tabela_sem_tese(), "superados": {(ext, antes["sha256_texto"]): "x"}}
     monkeypatch.setattr(leitura, "_tabela_sem_tese", lambda: tabela)

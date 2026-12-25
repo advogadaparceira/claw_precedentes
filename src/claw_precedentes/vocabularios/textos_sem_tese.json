@@ -1,7 +1,7 @@
 {
-  "versao": "1.1",
-  "origem": "claw_precedentes, briefs 035 e 037; textos conferidos em 2026-12-25",
-  "observacao": "prefixos: comparados com o começo do texto, com espaços juntados e sem diferença de maiúsculas, nunca no meio do texto; sufixos: comparados do mesmo modo com o fim do texto, com ponto final opcional; sem_conteudo: texto sem nenhuma letra; registros: casos irregulares conferidos um a um, valem só para o par external_id e sha256_texto, em TESE e em ENUNCIADO, com rotulo próprio opcional; superados: tese que a própria fonte declara superada no texto, também por external_id e sha256_texto. prefixos, sufixos e sem_conteudo valem só para TESE",
+  "versao": "1.2",
+  "origem": "claw_precedentes, briefs 035, 037 e 039; textos conferidos em 2026-12-25",
+  "observacao": "prefixos: comparados com o começo do texto, com espaços juntados e sem diferença de maiúsculas, nunca no meio do texto; sufixos: comparados do mesmo modo com o fim do texto, com ponto final opcional; sem_conteudo: texto sem nenhuma letra; registros: casos irregulares conferidos um a um, valem só para o par external_id e sha256_texto, em TESE e em ENUNCIADO, com rotulo próprio opcional; superados: tese ou questão que a própria fonte declara superada no texto, também por external_id e sha256_texto. prefixos, sufixos e sem_conteudo valem só para TESE",
   "prefixos": [
     {"prefixo": "*aguardando a publicação do acórdão", "motivo": "a fonte aguarda a publicação do acórdão e ainda não traz a tese"},
     {"prefixo": "não foi fixada tese", "motivo": "a fonte declara que não foi fixada tese"},
@@ -51,6 +51,11 @@
       "external_id": "TJDFT:IRDR:11",
       "sha256_texto": "sha256:dff91807b2306f4e4a61f0b4a7f48dd64ca9fbebe576855fbd9061af936e6f42",
       "marca": "(Tese superada pela decisão monocrática proferida no RE 1498883/DF)"
+    },
+    {
+      "external_id": "TST:TEMA_REPETITIVO:13",
+      "sha256_texto": "sha256:b03ab6eb20760acb762af790e7fab5e68520d239c7a793d4aaf2ed8d4b3910be",
+      "marca": "(Tese superada)"
     }
   ]
 }

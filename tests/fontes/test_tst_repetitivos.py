@@ -12,6 +12,7 @@ from claw_precedentes.banco.migracoes import aplicar
 from claw_precedentes.coleta.http import AcessoBloqueado, ClienteHttp
 from claw_precedentes.config import Config
 from claw_precedentes.fontes import tst_repetitivos as rep
+from claw_precedentes.leitura import TST_JULGADO_SEM_ACORDAO, TST_VINCULANTE_SEM_ACORDAO
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "tst"
 HOJE = date(2026, 11, 30)
@@ -166,7 +167,60 @@ def test_movimento_fora_da_tabela_vira_quebra_sem_repetir(ambiente: Ambiente) ->
     rep.coletar(conexao, pasta, cliente, HOJE)
     tipos = [r[0] for r in conexao.execute("SELECT tipo_evento FROM evento")]
     assert tipos.count("QUEBRA_COLETA") == 1
-    assert "TST:IRDR:1" not in {r[0] for r in conexao.execute("SELECT external_id FROM enunciado")}
+    gravados = {r[0] for r in conexao.execute("SELECT external_id FROM enunciado")}
+    assert "TST:IRDR:1" not in gravados
+    # a quebra é só daquela linha: os repetitivos e o IAC continuam gravados
+    assert {f"TST:TEMA_REPETITIVO:{n}" for n in (1, 2, 4)} | {"TST:IAC:2"} <= gravados
+
+
+def _situacoes(conexao: sqlite3.Connection, external_id: str) -> list[tuple[str, str]]:
+    achadas = []
+    for (dados,) in conexao.execute(
+        "SELECT dados_json FROM evento WHERE external_id = ?"
+        " AND tipo_evento IN ('COLETA', 'MUDANCA_SITUACAO') ORDER BY id",
+        (external_id,),
+    ):
+        d = json.loads(dados)
+        achadas.append((d.get("situacao", d.get("situacao_nova")), d["situacao_convertida"]))
+    return achadas
+
+
+def test_tese_sem_acordao_publicado_so_passa_a_valer_com_a_publicacao(ambiente: Ambiente) -> None:
+    conexao, pasta, site, cliente = ambiente
+    movimento = "Julgado em 2/12/2026 - AGUARDANDO a  publicação do acórdão (Certidão)"
+    site.trocar(rep.URL_IRR, "Transitado em Julgado", movimento)
+    rep.coletar(conexao, pasta, cliente, HOJE)
+    vinculante = (TST_VINCULANTE_SEM_ACORDAO, "afetado")
+    assert _situacoes(conexao, "TST:TEMA_REPETITIVO:1") == [vinculante]
+    assert _versao(conexao, pasta, "TST:TEMA_REPETITIVO:1")[0] == "TESE"
+    site.trocar(rep.URL_IRR, movimento, "Acórdão Publicado")
+    resultado = rep.coletar(conexao, pasta, cliente, HOJE)
+    assert resultado["contagens"]["mudancas_situacao"] == 1
+    assert resultado["contagens"].get("versoes_novas", 0) == 0
+    assert _situacoes(conexao, "TST:TEMA_REPETITIVO:1") == [
+        vinculante,
+        (rep.SITUACAO_VINCULANTE, "vigente"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("movimento", "vinculante", "situacao"),
+    [
+        ("Julgado (aguardando a publicação do acórdão)", True, TST_VINCULANTE_SEM_ACORDAO),
+        ("Julgado (aguardando a publicação do acórdão)", False, TST_JULGADO_SEM_ACORDAO),
+        (
+            "Acórdão Publicado (aguardando o julgamento do processo representativo)",
+            True,
+            rep.SITUACAO_VINCULANTE,
+        ),
+        ("Suspenso aguardando acórdão do STF", False, rep.SITUACAO_AFETADO),
+    ],
+)
+def test_situacao_pelo_ultimo_movimento(movimento: str, vinculante: bool, situacao: str) -> None:
+    linha = rep.Linha("7", {"Tese/Questão Jurídica": "T.", "Último Movimento": movimento}, None)
+    classe = rep.classificar(rep.TABELAS[0], linha, {"7"} if vinculante else set())
+    assert classe.situacao == situacao
+    assert classe.texto_tipo == ("TESE" if vinculante else "QUESTAO")
 
 
 def test_tema_passa_de_questao_a_tese(ambiente: Ambiente) -> None:

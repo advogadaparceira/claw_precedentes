@@ -1,4 +1,4 @@
-"""Conclusões calculadas na leitura do acervo, sem alterar o banco (035 e 037).
+"""Conclusões calculadas na leitura do acervo, sem alterar o banco (035, 037 e 039).
 
 O banco guarda o que a fonte publicou. Aqui se responde, por tabela fixa e sem IA, se a
 repercussão geral foi negada, se um texto gravado como tese não é tese, se a própria fonte o
@@ -17,6 +17,14 @@ from claw_precedentes.vocabulario import ler_json
 SITUACAO_RG_NEGADA = "Sem repercussão geral (lista de teses)"
 CAMPO_RG = "Repercussão geral:"
 PREFIXO_RG_NEGADA = "Não há repercussão geral"
+TST_VINCULANTE_SEM_ACORDAO = (
+    "Precedente vinculante (lista oficial do TST), aguardando a publicação do acórdão"
+)
+TST_JULGADO_SEM_ACORDAO = (
+    "Tema julgado (tabela completa do TST), aguardando a publicação do acórdão"
+)
+SITUACOES_SEM_ACORDAO = frozenset({TST_VINCULANTE_SEM_ACORDAO, TST_JULGADO_SEM_ACORDAO})
+"""Tese julgada cujo acórdão ainda não foi publicado: não conta como vinculante."""
 
 _ROMANO = r"[IVXLC]+(?!\w)"
 _NUMERO = r"\d{1,2}(?:\.\d{1,2})*"
@@ -128,7 +136,7 @@ def rotulo_sem_tese(external_id: str, sha256_texto: str | None) -> str | None:
 
 
 def marca_de_superado(external_id: str, sha256_texto: str | None) -> str | None:
-    """Trecho em que a própria fonte declara superada a tese deste texto, ou ``None``."""
+    """Trecho em que a fonte declara superada a tese deste texto (``TESE`` ou ``QUESTAO``)."""
     marca: str | None = _tabela_sem_tese()["superados"].get((external_id, sha256_texto))
     return marca
 

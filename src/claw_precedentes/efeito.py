@@ -1,4 +1,4 @@
-"""Efeito do precedente, alcance e rótulo de situação, por tabela fixa e sem IA (036 e 037)."""
+"""Efeito do precedente, alcance e rótulo de situação, por tabela fixa e sem IA (036, 037 e 039)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,11 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from claw_precedentes.leitura import ItemCancelado, repercussao_geral_negada
+from claw_precedentes.leitura import (
+    SITUACOES_SEM_ACORDAO,
+    ItemCancelado,
+    repercussao_geral_negada,
+)
 from claw_precedentes.vocabulario import ValorForaDoVocabulario, familia_do_tribunal, ler_json
 
 VINCULANTE = "VINCULANTE"
@@ -130,4 +134,6 @@ def rotulo_da_situacao(
         return rotulo_sem_tese or "Sem tese firmada"
     if itens:
         return f"Vigente, com item cancelado: {_lista_de_itens(itens)}"
+    if situacao_literal in SITUACOES_SEM_ACORDAO:
+        return "Julgado: aguardando a publicação do acórdão"
     return ROTULOS_POR_SITUACAO.get(situacao_convertida or "", "Situação não confirmada")

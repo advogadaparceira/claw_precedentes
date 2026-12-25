@@ -564,6 +564,7 @@ ORDEM_TODAS: tuple[str, ...] = (
     "tst-sumulas",
     "tst-ojs",
     "tst-precedentes-normativos",
+    "tst-repetitivos",
     "stm-sumulas",
     "tnu-sumulas",
     "tnu-temas",
@@ -674,9 +675,7 @@ ORDEM_TODAS: tuple[str, ...] = (
     "pangea:TRT24:IRDR",
     "pangea:TRT24:IAC",
 )
-FORA_DE_TODAS: dict[str, str] = {
-    "tst-repetitivos": "coletado no brief 026; a entrada na rodada semanal aguarda decisão do dono",
-}
+FORA_DE_TODAS: dict[str, str] = {}
 
 
 def _argumentos_de(nome: str) -> list[str]:

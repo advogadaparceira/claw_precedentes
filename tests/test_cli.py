@@ -100,8 +100,14 @@ def test_coletar_todas_isola_falhas(
     assert "fonte simulada com falha" in dados["fontes"][1]["erro"]
     assert "SystemExit" in dados["fontes"][2]["erro"]
     assert dados["inicio"] <= dados["fim"]
-    assert "tst-repetitivos" in dados["fora"]
+    assert dados["fora"] == cli.FORA_DE_TODAS == {}
     assert "quebra: código 1" in capsys.readouterr().out
+
+
+def test_repetitivos_do_tst_na_rodada_semanal() -> None:
+    ordem = cli.ORDEM_TODAS
+    assert ordem.index("tst-repetitivos") == ordem.index("tst-precedentes-normativos") + 1
+    assert len(ordem) == len(set(ordem))
 
 
 def test_modelo_launchd_sem_caminho_absoluto() -> None:
