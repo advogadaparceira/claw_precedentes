@@ -21,13 +21,13 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 15 | 024 | STF: temas sem tese | feito (163 temas pela página de cada tema; LIGACAO com os saltos) |
 | 16 | 025 | STF: controle concentrado | feito: SEM_COLETA_AUTOMATICA (sem lista oficial fora de /processos; cobertura pelo Pangea/BNP) |
 | 17 | 029 | Exportação canônica e para o pandora_96 | feito, com parada: legal_case_type de CONTROVERSIA, PUIL e SIRDR do STJ (868 fora da exportação para o pandora_96) |
-| 18 | 031 | Classificação por IA offline | aguardando: decisão do dono sobre classificar o acervo; a amostra passou no 038 (86% e 82%) |
+| 18 | 031 | Classificação por IA offline | feito; o acervo é classificado no 040 |
 | 19 | 035 | Correção da situação dos precedentes: repercussão geral negada, textos que não são tese, temas do STJ sem tipo e itens cancelados | feito (488 temas negados, 46 textos sem tese, 40 temas do STJ sem tipo coletados, 9 enunciados com item cancelado); os três registros fora das regras foram resolvidos no 037 |
 | 20 | 036 | Exportação com origem completa, efeito e entrega semanal | feito (contrato 1.1; 10.484 enunciados com origem completa, 2.478 contam como vinculantes); instalação do agendamento e destino da cópia são do dono |
 | 21 | 037 | Registros que ainda contam como vinculantes sem dever | feito (7 registros corrigidos; 2.472 contam como vinculantes) |
 | 22 | 039 | Repetitivos do TST na entrega e na coleta semanal, e liberação do 038 | feito (2.696 contam como vinculantes, em 10.811 enunciados; TST na rodada semanal) |
-| 23 | 038 | Troca do modelo local para o gemma4, fila de memória e nova medição da classificação | feito, com pergunta (gemma4 aprovado na amostra: 86% na área e 82% em público/privado; a exportação leva os eventos da classificação) |
-| 24 | 040 | Classificação do acervo com o gemma4, fora da entrega aos outros projetos | em execução (aprovado pelo dono em 25/12/2026) |
+| 23 | 038 | Troca do modelo local para o gemma4, fila de memória e nova medição da classificação | feito (gemma4 aprovado na amostra: 86% na área e 82% em público/privado) |
+| 24 | 040 | Classificação do acervo com o gemma4, fora da entrega aos outros projetos | em execução: prova aprovada (92% na área e em público/privado nos 50 novos); acervo em classificação |
 | — | 026 | Nova tentativa única: TST e TSE | feito (327 enunciados do TST coletados; TSE continua bloqueado, 403) |
 | — | 032 | Pangea/BNP do CNJ | aguardando: credencial de leitura do CNJ |
 | — | 033 | Sinais de terceiros | aguardando: decisão do dono sobre as fontes |
@@ -35,8 +35,6 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 
 ## Paradas em aberto
 
-- **038, eventos da classificação na exportação:** o campo `eventos` do arquivo canônico leva as respostas da IA. (a) tirá-las, por brief curto, antes de classificar o acervo (recomendada); (b) deixar como está. Detalhes em `docs/execucao/execucao_brief_038.md`.
-- **031, classificar o acervo:** com o gemma4, a amostra passou do mínimo de 80%. São cerca de 4 horas para 10.699 textos. Falta o dono autorizar.
 - **029, tipo de ato de CONTROVERSIA, PUIL e SIRDR do STJ:** o pandora_96 exige legal_case_type de lista fechada; (a) `tese` sem nível; (b) outro valor da lista; (c) só na exportação canônica. Detalhes em `docs/execucao/execucao_brief_029.md`.
 - **019, PDF em tabela de várias colunas (TJSC IRDR/IAC; TJES súmulas, IRDR e IAC; vale também para o TRF2 do 018):** o `pypdf` entrega as colunas em sequência, sem fronteira. Opções: (a) regra de extração por posição; (b) só número, processo e situação, sem texto; (c) esperar o Pangea/BNP. Detalhes em `docs/execucao/execucao_brief_019.md`.
 - **018, IRDR e IAC do TRF2:** os PDFs de controle (uma página cada) saem do `pypdf` com os campos de temas diferentes fora de ordem. Opções: (a) aprovar regra de extração por posição; (b) coletar só a tabela de IRDR suscitados, sem texto; (c) esperar o Pangea/BNP (brief 032). Detalhes em `docs/execucao/execucao_brief_018.md`.

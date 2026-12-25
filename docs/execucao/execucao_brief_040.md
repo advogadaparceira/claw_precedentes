@@ -2,6 +2,52 @@
 
 Data: 2026-12-25. Modo automático (`AGENTS`, seção 7), com aprovação do dono na mesma data.
 
+**Situação:** seções 1 a 3 prontas. A prova passou, e o acervo pode ser classificado.
+
+Código no commit `2ecd6b2`; gate verde, 549 testes.
+
+## 1. Entrega sem as respostas da IA
+
+- O arquivo canônico não leva mais eventos `CLASSIFICACAO`. Os outros tipos continuam. O contrato segue `1.1`.
+- Arquivo novo: `canonico_20261225-213050.jsonl`, com 10.811 registros e 2.696 vinculantes. `ULTIMA.json` já aponta para ele.
+- **Ele não é idêntico ao das 20:52, e não poderia ser.** Aquele já levava os 50 eventos `CLASSIFICACAO` do qwen, de 01/12. Saíram esses 50, e nada mais mudou em nenhum registro.
+
+## 2. Público/privado por tabela
+
+- `area_publico_privado.json` tem os 46 códigos: 16 públicos e 30 privados, pela lista do brief 031.
+- Prompt `cls_v2`: igual ao `cls_v1`, sem a pergunta e sem o campo `legal_category_1`.
+- O registro traz `"legal_category_1_origem": "tabela"`.
+
+## 3. Prova
+
+| Medida | 50 novos | 50 antigos | 100 somados | Mínimo |
+|---|---|---|---|---|
+| Área | **92%** (46) | 94% (47) | **93%** (93) | 80% |
+| Público/privado | **92%** (46) | 92% (46) | **92%** (92) | 80% |
+| Rejeitadas | 1 | 0 | 1 | — |
+
+**Ordem dos fatos:** gabarito enviado às 18:29:28 (commit `2c40c29`). A primeira resposta do `cls_v2` veio depois do commit do código, das 18:31:06.
+
+Com 100 enunciados, 92% é compatível com um acerto real entre cerca de 85% e 96%. O gabarito é do Claude, e nenhum advogado o conferiu.
+
+### Erros
+
+| Enunciado | Modelo | Gabarito | Erro |
+|---|---|---|---|
+| `TRT12:SUMULA:76` (novo) | trabalho | processo_trabalhista | só público/privado |
+| `TRT04:SUMULA:107` (novo) | trabalho | processo_trabalhista | só público/privado |
+| `TJSP:SUMULA:161` (novo) | civil_parte_geral | imobiliario | área |
+| `TJRJ:IRDR:45` (novo) | previdenciario | tributario | área |
+| `TST:OJ:SDI1:398` (novo) | trabalho | previdenciario | as duas |
+| `STJ:TEMA_REPETITIVO:310` (novo) | rejeitada: "prescrição", fora da lista | civil_parte_geral | as duas |
+| `STJ:SUMULA:275` | trabalho | administrativo | as duas |
+| `STJ:TEMA_REPETITIVO:1174` | trabalho | tributario | as duas |
+| `STF:TEMA_RG:98` | tributario | constitucional | área |
+| `STF:SUMULA:443` | civil_parte_geral | administrativo | só público/privado |
+| `TST:OJ:SDC:5` | trabalho | processo_trabalhista | só público/privado |
+
+**Erro mais comum:** o modelo responde `trabalho` onde o assunto é processo do trabalho, contribuição previdenciária, tributo ou administração.
+
 ## Gabarito dos 50 enunciados novos
 
 **Escrito e enviado ao repositório antes de qualquer resposta do modelo para eles.** Quem escreveu foi o Claude, lendo cada texto inteiro. Nenhum advogado conferiu.
@@ -67,3 +113,17 @@ Data: 2026-12-25. Modo automático (`AGENTS`, seção 7), com aprovação do don
 | 48 | `STF:SUMULA:53` | 4447 | militar / administrativo | publico |
 | 49 | `STJ:CONTROVERSIA:430` | 430 | tributario | publico |
 | 50 | `STF:TEMA_RG:798` | 4115 | processo_civil / constitucional | publico |
+
+## 4. Acervo
+
+Em andamento. Se a sessão acabar no meio, este comando continua de onde parou, sem repetir nada:
+
+```
+caffeinate -i uv run python -m claw_precedentes.cli classificar acervo
+```
+
+## Decisões tomadas sem o dono
+
+1. **O freio está no código.** Com mais de 15% de rejeitadas nas primeiras 500 respostas do modelo com este prompt, `classificar acervo` para com o código 4 e não volta a andar sozinho. As 100 da prova entram nessa conta, porque fazem parte do acervo.
+2. **O arquivo canônico das 21:14 ficou**, porque está registrado na tabela `entrega`.
+3. **Os pares dos 50 novos** estão em `dados/relatorios/amostra_prova_brief_040.json`, fora do git, no formato que `--do-relatorio` lê.

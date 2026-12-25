@@ -40,7 +40,7 @@ Leia `dados/exportacoes/ULTIMA.json`. Ele é reescrito a cada exportação canô
 | `nivel_certificacao` | nível de certificação |
 | `pandora` | `legal_case_type`, `precedent_hierarchy` e `motivo` |
 | `perdas` | lista de `{campo, motivo}` para o que não tem valor |
-| `eventos` | manifesto de todos os eventos do enunciado |
+| `eventos` | todos os eventos do enunciado, menos os `CLASSIFICACAO`, que são internos |
 
 ## Origem completa
 

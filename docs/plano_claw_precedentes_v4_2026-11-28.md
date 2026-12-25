@@ -313,9 +313,12 @@ Todo texto é tratado por inteiro, pela regra geral de `referencias`. A limpeza 
 ### 11.5 Controles
 
 - Vocabulário fechado, copiado do pack do `pandora_96`.
+- **Público/privado vem de tabela fixa** (`area_publico_privado.json`), pela primeira área, e não da IA (brief 040).
 - Cada resposta da IA vem em campos fixos, com o trecho que a justifica, e é validada antes de entrar.
-- Revisão humana quando a confiança é baixa, quando falta trecho de justificativa, quando os campos se contradizem, quando a classificação muda em relação à anterior ou quando as partes de um texto longo discordam.
+- **A confiança informada pelo modelo não escolhe o que vai à revisão humana:** na amostra do brief 038 ela foi 1,0 em 45 de 47 respostas, inclusive nas erradas (brief 040).
+- Revisão humana quando falta trecho de justificativa, quando os campos se contradizem, quando a classificação muda em relação à anterior ou quando as partes de um texto longo discordam.
 - **Conjunto de referência**: 200 enunciados conferidos por advogado, estratificados por tipo e domínio, com casos de duplicidade, cancelamento e divergência. É criado antes de a classificação entrar em produção e serve também ao `pandora_96`, que hoje não tem gabarito de acerto. O modelo precisa atingir um mínimo nele; se não atingir, a troca volta ao dono com os números, por brief.
+- **A classificação do acervo fica só no banco** (brief 040). O conjunto de referência conferido por advogado continua sendo a condição para entregá-la a outro projeto.
 - Reclassificação nunca apaga a anterior.
 
 ## 12. Política de acesso responsável
