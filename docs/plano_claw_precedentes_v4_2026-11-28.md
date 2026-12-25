@@ -84,6 +84,8 @@ Coleta → Extração → Padronização → Registro → Classificação (IA) �
 
 **Execução.** Um comando roda os módulos em sequência, um de cada vez, e é chamado pelo agendador do macOS. Outro comando mostra a situação: última execução por fonte, nível de certificação e quebras de coleta. Rodar em sequência elimina gravação simultânea no banco sem precisar de fila.
 
+**Rodada periódica (brief 041).** Uma vez por semana, `scripts/coleta_semanal.sh` coleta todas as fontes, gera o arquivo dos outros projetos se houve mudança, copia o banco, classifica o que falta e grava o relatório de qualidade. A falha em um passo não impede os seguintes. No fim, o macOS mostra a primeira linha do relatório.
+
 ## 7. Padrão de dados
 
 ### 7.1 Princípio
@@ -395,7 +397,7 @@ Decisões propostas, a confirmar pelo dono (anexo B):
 
 - **Onde roda:** MacBook Pro M5 Pro, 48 GB, macOS.
 - **Banco:** SQLite em disco local. Originais e TXT em pastas próprias, fora do banco e do git.
-- **Agendamento:** LaunchAgent do macOS, chamando o Python pelo caminho completo, como exige o `porteiro`.
+- **Agendamento:** LaunchAgent do macOS, instalado pelo dono com `scripts/agendamento.sh instalar` (brief 041).
 - **Cópia:** banco, originais e TXT juntos, fora do disco interno, com teste de restauração. O destino é definido pelo dono.
 - **Software:** Python e bibliotecas de código aberto. Leitor de páginas e leitor de PDF entram por brief. OCR só por brief, se uma fonte exigir.
 

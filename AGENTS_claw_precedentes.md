@@ -68,6 +68,8 @@ Cada regra tem teste automatizado. Brief que contrarie uma regra para e reporta,
 
 Os briefs são processados pela fila `docs/fila_briefs.md`, em ordem, sem esperar aprovação entre as fases.
 
+O Claude Code desenvolve e testa. Tarefa rotineira (coletar, classificar, exportar, copiar e conferir o banco) roda pelo software, fora do Claude Code. Execução real pelo Claude Code é só teste pontual, com o limite escrito no brief. Se um brief mandar o contrário, parar e avisar antes de começar.
+
 1. **Proposta.** Assinaturas das funções públicas com tipos, arquivos que serão criados, casos de borda e o que foi conferido nas fontes. Fica escrita no relatório; não se espera aprovação.
 2. **Crítica.** Conferir a proposta contra este arquivo, o plano, o roteiro (`docs/roteiro_tribunais_2026-12-01.md`), o padrão de coleta (`docs/briefs/padrao_coleta_por_tribunal_2026-12-01.md`) e o brief. Corrigir o que estiver errado, ou declarar "Nenhum problema. Prosseguindo."
 3. **Implementação.** Código completo, tipos, docstring de uma linha em toda função pública.
