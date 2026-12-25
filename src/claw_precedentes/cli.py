@@ -76,6 +76,9 @@ from claw_precedentes.fontes import stj_precedentes_qualificados as stj
 from claw_precedentes.registro_log import configurar_log
 
 NOME_BANCO = "claw_precedentes.db"
+SAIDA_OLLAMA_FECHADO = 5
+SAIDA_INTERROMPIDA = 130
+OLLAMA_FECHADO = "pulada: o Ollama está fechado ou não respondeu"
 SAIDA_FONTE_PULADA = 2
 
 
@@ -453,30 +456,87 @@ def _pares_do_relatorio(caminho: Path) -> list[tuple[str, int]]:
     return [(str(i["external_id"]), int(i["versao_id"])) for i in itens]
 
 
-def _classificar(args: argparse.Namespace) -> int:
-    import shlex
-    from datetime import UTC, datetime
+def _encerrar(sinal: int, quadro: object) -> None:
+    raise KeyboardInterrupt
 
+
+def _classificar(args: argparse.Namespace) -> int:
+    """Classifica; Ctrl+C e o encerramento do programa gravam o fim e devolvem a vez."""
+    import signal
+
+    if args.do_relatorio and args.alcance != "amostra":
+        print("--do-relatorio só vale para a amostra", file=sys.stderr)
+        return 2
+    if args.maximo is not None and args.maximo < 1:
+        print("--maximo deve ser 1 ou mais", file=sys.stderr)
+        return 2
+    config = carregar_config()
+    configurar_log(config)
+    _preparar_banco(config)
+    # sinal que já vinha ignorado (nohup) continua ignorado
+    sinais = [s for s in (signal.SIGTERM, signal.SIGHUP) if signal.getsignal(s) != signal.SIG_IGN]
+    anteriores = {s: signal.signal(s, _encerrar) for s in sinais}
+    try:
+        return _executar_classificacao(args, config)
+    finally:
+        for sinal, anterior in anteriores.items():
+            signal.signal(sinal, anterior)
+
+
+def _executar_classificacao(args: argparse.Namespace, config: Config) -> int:
     import httpx
 
     from claw_precedentes import classificacao, ia
     from claw_precedentes.ia.ollama import ModeloDiferente, ProvedorOllama
     from claw_precedentes.ia.porteiro_cliente import vez_do_modelo
 
-    if args.do_relatorio and args.alcance != "amostra":
-        print("--do-relatorio só vale para a amostra", file=sys.stderr)
-        return 2
-    config = carregar_config()
-    configurar_log(config)
-    _preparar_banco(config)
+    do_acervo = args.alcance == "acervo"
     provedor = ProvedorOllama(ia.MODELO_IA, ia.DIGEST_IA, ia.PORTA_IA, ia.NUM_CTX_IA)
+    modelo = provedor.identificador
     conexao = abrir(config.pasta_dados / NOME_BANCO)
+    primeira, segunda = classificacao.Rodada(), classificacao.Rodada()
+    contagens: dict[str, Any] = {}
+    exec_id = execucao.iniciar(conexao, "classificacao", args.alcance)
+
+    def falhou(erro: str, codigo: int) -> int:
+        execucao.falhar(conexao, exec_id, "classificacao", args.alcance, contagens, erro)
+        print(f"classificação parada: {erro}", file=sys.stderr)
+        return codigo
+
+    def rodar(fila: list[classificacao.Alvo], rodada: classificacao.Rodada, **opcoes: Any) -> None:
+        classificacao.classificar_fila(
+            conexao,
+            provedor,
+            fila,
+            exec_id,
+            lambda: vez_do_modelo(ia.MODELO_IA, porta=ia.PORTA_IA, projeto=ia.PROJETO),
+            espera=espera,
+            rodada=rodada,
+            **opcoes,
+        )
+
+    def contar() -> None:
+        contagens.update(primeira.contagens())
+        contagens["faltam"] = len(fila) - len(primeira.respostas)
+        if do_acervo:
+            contagens["segunda_tentativa"] = segunda.contagens()
+            pendentes = classificacao.recusadas(conexao, modelo)
+            contagens["faltam_na_segunda"] = sum(a.versao_id in pendentes for a in escolhidos)
+
+    fila: list[classificacao.Alvo] = []
+    escolhidos: list[classificacao.Alvo] = []
+    espera = None
+    if do_acervo:
+        espera = classificacao.Espera(
+            config.classificacao_espera_min * 60, config.classificacao_limite_horas * 3600
+        )
     try:
         try:
             provedor.conferir_modelo()
-        except (ModeloDiferente, httpx.HTTPError) as erro:
-            print(f"classificação não iniciada: {erro}", file=sys.stderr)
-            return 2
+        except httpx.HTTPError as erro:
+            return falhou(f"{OLLAMA_FECHADO} ({type(erro).__name__})", SAIDA_OLLAMA_FECHADO)
+        except ModeloDiferente as erro:
+            return falhou(str(erro), 2)
         if args.do_relatorio:
             pares = _pares_do_relatorio(Path(args.do_relatorio))
             escolhidos = classificacao.alvos_dos_pares(conexao, config.pasta_dados, pares)
@@ -484,39 +544,77 @@ def _classificar(args: argparse.Namespace) -> int:
             escolhidos = classificacao.alvos(conexao, config.pasta_dados)
             if args.alcance == "amostra":
                 escolhidos = classificacao.amostra(escolhidos, args.tamanho)
-        feitos = classificacao.feitos(conexao, provedor.identificador, classificacao.PROMPT_VERSAO)
+        feitos = classificacao.feitos(conexao, modelo, classificacao.PROMPT_VERSAO)
         fila = [a for a in escolhidos if a.versao_id not in feitos]
-        exec_id = execucao.iniciar(conexao, "classificacao", args.alcance)
-        contagens: dict[str, Any] = {
-            "alvos": len(escolhidos),
-            "ja_feitos": len(escolhidos) - len(fila),
-        }
+        contagens["alvos"] = len(escolhidos)
+        contagens["ja_feitos"] = len(escolhidos) - len(fila)
+        limite = len(escolhidos) * 2 if args.maximo is None else args.maximo
         try:
-            rodada = classificacao.classificar_fila(
-                conexao,
-                provedor,
-                fila,
-                exec_id,
-                lambda: vez_do_modelo(ia.MODELO_IA, porta=ia.PORTA_IA, projeto=ia.PROJETO),
-                com_freio=args.alcance == "acervo",
-            )
+            rodar(fila[:limite], primeira, com_freio=do_acervo)
+            if do_acervo and not primeira.freada and len(primeira.respostas) == len(fila):
+                recusas = classificacao.recusadas(conexao, modelo)
+                de_novo = [a for a in escolhidos if a.versao_id in recusas]
+                rodar(de_novo[: limite - len(fila)], segunda, recusas=recusas)
         except httpx.HTTPError as erro:
-            execucao.falhar(conexao, exec_id, "classificacao", args.alcance, contagens, repr(erro))
-            print(f"classificação interrompida: o Ollama falhou ({erro!r})", file=sys.stderr)
-            return 2
-        aceitas = sum(1 for _, resposta in rodada.respostas if resposta is not None)
-        contagens["aceitas"] = aceitas
-        contagens["rejeitadas"] = len(rodada.respostas) - aceitas
-        contagens["faltam"] = len(fila) - len(rodada.respostas)
-        if rodada.sem_vez is not None:
-            contagens["sem_a_vez"] = str(rodada.sem_vez)
-        if rodada.freada:
+            contar()
+            return falhou(f"o Ollama falhou no meio ({erro!r})", 2)
+        contar()
+        sem_vez = primeira.sem_vez or segunda.sem_vez
+        if sem_vez is not None:
+            contagens["sem_a_vez"] = str(sem_vez)
+        if primeira.freada:
             contagens["freada"] = True
         execucao.concluir(conexao, exec_id, "classificacao", args.alcance, contagens)
+    except KeyboardInterrupt:
+        conexao.rollback()
+        contar()
+        execucao.interromper(conexao, exec_id, "classificacao", args.alcance, contagens)
+        print(f"INTERROMPIDA: {json.dumps(contagens, ensure_ascii=False)}", file=sys.stderr)
+        return SAIDA_INTERROMPIDA
     finally:
         provedor.fechar()
         conexao.close()
-    resultados = [
+    destino = _relatorio_da_classificacao(args, config, contagens, primeira, segunda)
+    print(json.dumps(contagens, ensure_ascii=False))
+    print(f"relatório: {destino}")
+    if primeira.freada:
+        print(
+            f"PAROU: mais de {classificacao.FREIO_REJEITADAS:.0%} das primeiras"
+            f" {classificacao.FREIO_ITENS} respostas foram rejeitadas;"
+            f" faltam: {contagens['faltam']}",
+            file=sys.stderr,
+        )
+        return 4
+    if sem_vez is not None:
+        feitas = len(primeira.respostas) + len(segunda.respostas)
+        print(
+            f"SEM A VEZ: {sem_vez}; feitos: {feitas}; faltam: {contagens['faltam']};"
+            f" para continuar: {_comando_para_continuar(args)}",
+            file=sys.stderr,
+        )
+        return ia.CODIGO_SEM_A_VEZ
+    return 0
+
+
+def _comando_para_continuar(args: argparse.Namespace) -> str:
+    import shlex
+
+    comando = ["uv", "run", "python", "-m", "claw_precedentes.cli", "classificar", args.alcance]
+    if args.do_relatorio:
+        comando += ["--do-relatorio", args.do_relatorio]
+    elif args.alcance == "amostra":
+        comando += ["--tamanho", str(args.tamanho)]
+    if args.maximo is not None:
+        comando += ["--maximo", str(args.maximo)]
+    return shlex.join(comando)
+
+
+def _relatorio_da_classificacao(
+    args: argparse.Namespace, config: Config, contagens: dict[str, Any], *rodadas: Any
+) -> Path:
+    from datetime import UTC, datetime
+
+    itens = [
         {
             "external_id": alvo.external_id,
             "versao_id": alvo.versao_id,
@@ -526,6 +624,7 @@ def _classificar(args: argparse.Namespace) -> int:
             "trecho": resposta.trecho if resposta else None,
             "texto": alvo.texto[:600],
         }
+        for rodada in rodadas
         for alvo, resposta in rodada.respostas
     ]
     pasta = config.pasta_dados / "relatorios"
@@ -533,32 +632,54 @@ def _classificar(args: argparse.Namespace) -> int:
     carimbo = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     destino = pasta / f"classificacao_{args.alcance}_{carimbo}.json"
     destino.write_text(
-        json.dumps({"contagens": contagens, "itens": resultados}, ensure_ascii=False, indent=1),
+        json.dumps({"contagens": contagens, "itens": itens}, ensure_ascii=False, indent=1),
         encoding="utf-8",
     )
-    print(json.dumps(contagens, ensure_ascii=False))
-    print(f"relatório: {destino}")
-    if rodada.freada:
-        print(
-            f"PAROU: mais de {classificacao.FREIO_REJEITADAS:.0%} das primeiras"
-            f" {classificacao.FREIO_ITENS} respostas foram rejeitadas;"
-            f" faltam: {contagens['faltam']}",
-            file=sys.stderr,
+    return destino
+
+
+def _fontes_da_rodada() -> list[str]:
+    """``fonte_id`` de cada item de ``ORDEM_TODAS``."""
+    nomes = []
+    for nome in ORDEM_TODAS:
+        if nome.startswith("pangea:"):
+            _, orgao, especie = nome.split(":")
+            nome = pangea.ConfigPangea(orgao, especie).fonte_id
+        nomes.append(nome)
+    return nomes
+
+
+def _qualidade(args: argparse.Namespace) -> int:
+    from datetime import UTC, datetime
+
+    from claw_precedentes import ia, qualidade, situacao
+    from claw_precedentes.ia.ollama import ProvedorOllama
+
+    config = carregar_config()
+    banco = config.pasta_dados / NOME_BANCO
+    if not banco.exists():
+        print(f"banco não encontrado: {banco}", file=sys.stderr)
+        return 1
+    # só o nome do modelo: nenhuma chamada é feita
+    provedor = ProvedorOllama(ia.MODELO_IA, ia.DIGEST_IA, ia.PORTA_IA, ia.NUM_CTX_IA)
+    provedor.fechar()
+    conexao = situacao.abrir_leitura(banco)
+    try:
+        conexao.execute("BEGIN")  # o relatório inteiro vê o mesmo momento do banco
+        dados = qualidade.medir(
+            conexao,
+            config.pasta_dados,
+            provedor.identificador,
+            _fontes_da_rodada(),
+            datetime.now(UTC),
+            passos_com_falha=args.passo_com_falha,
         )
-        return 4
-    if rodada.sem_vez is None:
-        return 0
-    comando = ["uv", "run", "python", "-m", "claw_precedentes.cli", "classificar", args.alcance]
-    if args.do_relatorio:
-        comando += ["--do-relatorio", args.do_relatorio]
-    elif args.alcance == "amostra":
-        comando += ["--tamanho", str(args.tamanho)]
-    print(
-        f"SEM A VEZ: {rodada.sem_vez}; feitos: {len(rodada.respostas)};"
-        f" faltam: {contagens['faltam']}; para continuar: {shlex.join(comando)}",
-        file=sys.stderr,
-    )
-    return ia.CODIGO_SEM_A_VEZ
+    finally:
+        conexao.close()
+    destino = qualidade.gravar(dados, config.pasta_dados)
+    print(qualidade.primeira_linha(dados))
+    print(f"relatório: {destino}")
+    return 0
 
 
 def _copia_seguranca(args: argparse.Namespace) -> int:
@@ -818,7 +939,19 @@ def montar_parser() -> argparse.ArgumentParser:
         metavar="ARQUIVO",
         help="repete a amostra de um relatório anterior, com as mesmas versões de texto",
     )
+    p_classificar.add_argument(
+        "--maximo", type=int, metavar="N", help="responde no máximo N textos (teste pontual)"
+    )
     p_classificar.set_defaults(funcao=_classificar)
+    p_qualidade = sub.add_parser("qualidade", help="relatório de qualidade (só lê o banco)")
+    p_qualidade.add_argument(
+        "--passo-com-falha",
+        action="append",
+        default=[],
+        metavar="PASSO",
+        help="passo da rodada semanal que falhou; vira ponto de atenção (pode repetir)",
+    )
+    p_qualidade.set_defaults(funcao=_qualidade)
     p_copia = sub.add_parser("copia-seguranca", help="copia banco, capturas e textos")
     p_copia.set_defaults(funcao=_copia_seguranca)
     p_restaurar = sub.add_parser(

@@ -10,6 +10,8 @@ from typing import Any
 
 from claw_precedentes.banco.conexao import agora_utc
 
+INTERROMPIDA = "interrompida: o programa foi encerrado antes do fim"
+
 
 def _gravar(
     conexao: sqlite3.Connection,
@@ -76,7 +78,7 @@ def falhar(
     execucao_id: str,
     modulo: str,
     fonte_id: str | None,
-    contagens: dict[str, int],
+    contagens: dict[str, Any],
     erro: str,
 ) -> None:
     conexao.rollback()
@@ -84,3 +86,14 @@ def falhar(
 
     registro.descartar_memoria(execucao_id)
     _gravar(conexao, execucao_id, "ERRO", modulo, fonte_id, contagens, erro=erro)
+
+
+def interromper(
+    conexao: sqlite3.Connection,
+    execucao_id: str,
+    modulo: str,
+    fonte_id: str | None,
+    contagens: dict[str, Any],
+) -> None:
+    """Grava o fim de uma execução encerrada no meio (Ctrl+C ou fim do programa)."""
+    falhar(conexao, execucao_id, modulo, fonte_id, contagens, INTERROMPIDA)

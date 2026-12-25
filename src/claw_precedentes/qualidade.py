@@ -1,0 +1,359 @@
+"""Relatório de qualidade do banco (brief 041): o que falta e o que merece atenção.
+
+Só lê o banco e o relatório anterior; não usa IA e não altera nada. Grava
+``dados/relatorios/qualidade_<data>.json``, completo, e ``.md``, que cabe em uma tela.
+
+A primeira linha é ``TUDO CERTO`` ou ``ATENÇÃO: N pontos``. Textos recusados duas vezes e casos
+suspeitos ficam sempre no relatório, mas só viram ponto quando há algum novo desde o anterior:
+são permanentes, e contá-los toda semana esconderia o que mudou.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from claw_precedentes import classificacao
+from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
+
+DIAS_SEM_COLETA = 14
+MINIMO_DO_TRIBUNAL = 200
+AREA_RARA = 0.01
+MAX_SUSPEITOS = 20
+NA_TELA = 10
+SEM_FIM = "sem registro de fim: interrompida ou ainda em andamento"
+
+
+def _dias(desde: str, agora: datetime) -> int:
+    return (agora - datetime.fromisoformat(desde.replace("Z", "+00:00"))).days
+
+
+def _execucoes(conexao: sqlite3.Connection, modulo: str) -> dict[str, list[dict[str, Any]]]:
+    """Execuções de um módulo por ``fonte_id``, da mais antiga à mais nova, com o fim de cada."""
+    por_id: dict[str, dict[str, Any]] = {}
+    for linha in conexao.execute(
+        "SELECT execucao_id, fonte_id, fase, criado_em, erro, contagens_json FROM execucao_evento"
+        " WHERE modulo = ? AND fonte_id IS NOT NULL ORDER BY id",
+        (modulo,),
+    ):
+        execucao = por_id.setdefault(
+            linha["execucao_id"],
+            {
+                "execucao_id": linha["execucao_id"],
+                "fonte_id": linha["fonte_id"],
+                "inicio": linha["criado_em"],
+                "fase": None,
+                "fim": None,
+                "erro": SEM_FIM,
+                "contagens": {},
+            },
+        )
+        if linha["fase"] in ("CONCLUIDA", "ERRO"):
+            execucao["fase"], execucao["fim"] = linha["fase"], linha["criado_em"]
+            execucao["erro"] = linha["erro"]
+            if modulo != "coleta":
+                execucao["contagens"] = json.loads(linha["contagens_json"])
+    saida: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for execucao in por_id.values():
+        saida[execucao["fonte_id"]].append(execucao)
+    return saida
+
+
+def _fontes(
+    conexao: sqlite3.Connection, fontes: Sequence[str], agora: datetime
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Fontes cuja última coleta não terminou bem, e fontes sem coleta há mais de 14 dias."""
+    execucoes = _execucoes(conexao, "coleta")
+    com_falha, paradas = [], []
+    for fonte_id in fontes:
+        da_fonte = execucoes.get(fonte_id, [])
+        boas = [e["fim"] for e in da_fonte if e["fase"] == "CONCLUIDA"]
+        dias = _dias(boas[-1], agora) if boas else None
+        ficha = {
+            "fonte_id": fonte_id,
+            "ultima_concluida": boas[-1] if boas else None,
+            "dias": dias,
+            "semanas": None if dias is None else dias // 7,
+        }
+        if da_fonte and da_fonte[-1]["fase"] != "CONCLUIDA":
+            com_falha.append({**ficha, "motivo": da_fonte[-1]["erro"]})
+        if dias is None or dias > DIAS_SEM_COLETA:
+            paradas.append(ficha)
+    return com_falha, paradas
+
+
+def _sem_fim(conexao: sqlite3.Connection) -> list[dict[str, Any]]:
+    return [
+        {
+            "execucao_id": e["execucao_id"],
+            "modulo": modulo,
+            "fonte_id": fonte,
+            "inicio": e["inicio"],
+        }
+        for modulo in ("coleta", "classificacao")
+        for fonte, lista in _execucoes(conexao, modulo).items()
+        for e in lista
+        if e["fase"] is None
+    ]
+
+
+def _respostas(conexao: sqlite3.Connection, modelo: str, prompt: str) -> dict[int, dict[str, Any]]:
+    """Resposta da IA por ``versao_id``, para um modelo e um prompt."""
+    return {
+        int(dados["versao_id"]): dados
+        for (texto,) in conexao.execute(
+            "SELECT dados_json FROM evento WHERE tipo_evento = 'CLASSIFICACAO'"
+            " AND json_extract(dados_json, '$.modelo') = ?"
+            " AND json_extract(dados_json, '$.prompt_versao') = ? ORDER BY id",
+            (modelo, prompt),
+        )
+        if (dados := json.loads(texto))
+    }
+
+
+def _suspeitos(classificados: Iterable[tuple[str, str, str]]) -> list[dict[str, Any]]:
+    """Até 20 casos em que a área é rara no tribunal, da mais rara para a menos rara."""
+    por_tribunal: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for external_id, tribunal, area in classificados:
+        por_tribunal[tribunal].append((external_id, area))
+    casos = []
+    for tribunal, itens in por_tribunal.items():
+        if len(itens) < MINIMO_DO_TRIBUNAL:
+            continue
+        areas = Counter(area for _, area in itens)
+        for external_id, area in itens:
+            parte = areas[area] / len(itens)
+            if parte < AREA_RARA:
+                caso = {"external_id": external_id, "tribunal": tribunal, "area": area}
+                casos.append({**caso, "parte": round(parte, 5)})
+    casos.sort(key=lambda c: (c["parte"], c["external_id"]))
+    return casos[:MAX_SUSPEITOS]
+
+
+def _classificacao(conexao: sqlite3.Connection, pasta_dados: Path, modelo: str) -> dict[str, Any]:
+    primeira = _respostas(conexao, modelo, classificacao.PROMPT_VERSAO)
+    segunda = _respostas(conexao, modelo, classificacao.PROMPT_SEGUNDA)
+    na_fila = segunda_pendente = 0
+    recusados: list[str] = []
+    classificados: list[tuple[str, str, str]] = []
+    alvos = classificacao.alvos(conexao, pasta_dados)
+    for alvo in alvos:
+        resposta = primeira.get(alvo.versao_id)
+        if resposta is None:
+            na_fila += 1
+            continue
+        if not resposta["aceita"]:
+            resposta = segunda.get(alvo.versao_id)
+            if resposta is None:
+                segunda_pendente += 1
+                continue
+            if not resposta["aceita"]:
+                recusados.append(alvo.external_id)
+                continue
+        area = resposta["legal_category_2"][0]
+        classificados.append((alvo.external_id, alvo.court_name, area))
+    tribunais: dict[str, Counter[str]] = defaultdict(Counter)
+    for _, tribunal, area in classificados:
+        tribunais[tribunal][area] += 1
+    motivos = Counter(str(r["motivo"]).split(":")[0] for r in primeira.values() if not r["aceita"])
+    execucoes = _execucoes(conexao, "classificacao").get("acervo", [])
+    return {
+        "modelo": modelo,
+        "textos": len(alvos),
+        "classificados": len(classificados),
+        "na_fila": na_fila,
+        "na_fila_da_segunda_tentativa": segunda_pendente,
+        "recusados_duas_vezes": recusados,
+        "respostas": len(primeira),
+        "rejeitadas": sum(motivos.values()),
+        "rejeitadas_por_motivo": dict(motivos.most_common()),
+        "por_area": dict(Counter(area for _, _, area in classificados).most_common()),
+        "por_tribunal": {t: dict(c.most_common()) for t, c in sorted(tribunais.items())},
+        "suspeitos": _suspeitos(classificados),
+        "ultima_execucao": execucoes[-1] if execucoes else None,
+    }
+
+
+def _anterior(pasta: Path) -> dict[str, Any] | None:
+    arquivos = sorted(pasta.glob("qualidade_*.json"))
+    if not arquivos:
+        return None
+    dados: dict[str, Any] = json.loads(arquivos[-1].read_text(encoding="utf-8"))
+    return dados
+
+
+def _plural(n: int, um: str, varios: str) -> str:
+    return f"{_milhar(n)} {um if n == 1 else varios}"
+
+
+def _milhar(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def _pontos(dados: dict[str, Any], anterior: dict[str, Any] | None) -> list[str]:
+    """O que merece atenção, uma frase por assunto."""
+    pontos = [f"o passo “{passo}” da rodada falhou" for passo in dados["passos_com_falha"]]
+    if n := len(dados["fontes_com_falha"]):
+        pontos.append(_plural(n, "fonte falhou ou foi pulada", "fontes falharam ou foram puladas"))
+    if n := len(dados["fontes_paradas"]):
+        fontes = _plural(n, "fonte", "fontes")
+        pontos.append(f"{fontes} sem coleta há mais de {DIAS_SEM_COLETA} dias")
+    if n := len(dados["sem_origem"]):
+        pontos.append(_plural(n, "registro sem origem completa", "registros sem origem completa"))
+    ia = dados["classificacao"]
+    if n := ia["na_fila"] + ia["na_fila_da_segunda_tentativa"]:
+        pontos.append(_plural(n, "texto ainda sem classificação", "textos ainda sem classificação"))
+    if ultima := ia["ultima_execucao"]:
+        if ultima["fase"] != "CONCLUIDA":
+            pontos.append(f"a última classificação não terminou: {ultima['erro']}")
+        elif "freada" in ultima["contagens"]:
+            pontos.append("a classificação parou sozinha: rejeitadas demais")
+        elif "sem_a_vez" in ultima["contagens"]:
+            pontos.append("a classificação desistiu de esperar a memória do computador")
+    antes = (anterior or {}).get("classificacao", {})
+    novos = set(ia["recusados_duas_vezes"]) - set(antes.get("recusados_duas_vezes", []))
+    if novos:
+        pontos.append(_plural(len(novos), "texto novo recusado", "textos novos recusados") + " 2x")
+    conhecidos = {c["external_id"] for c in antes.get("suspeitos", [])}
+    if n := sum(c["external_id"] not in conhecidos for c in ia["suspeitos"]):
+        pontos.append(_plural(n, "caso suspeito novo", "casos suspeitos novos") + " de área")
+    return pontos
+
+
+def medir(
+    conexao: sqlite3.Connection,
+    pasta_dados: Path,
+    modelo: str,
+    fontes: Sequence[str],
+    agora: datetime,
+    passos_com_falha: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Todas as medidas do relatório; ``fontes`` são as da rodada semanal."""
+    anterior = _anterior(pasta_dados / "relatorios")
+    com_falha, paradas = _fontes(conexao, fontes, agora)
+    enunciados = {
+        f"{tribunal} {especie}": int(n)
+        for tribunal, especie, n in conexao.execute(
+            "SELECT court_name, especie, COUNT(*) FROM enunciado GROUP BY 1, 2 ORDER BY 1, 2"
+        )
+    }
+    antes = anterior["enunciados"] if anterior else {}
+    diferencas = {
+        grupo: enunciados.get(grupo, 0) - antes.get(grupo, 0)
+        for grupo in sorted({*enunciados, *antes})
+        if enunciados.get(grupo, 0) != antes.get(grupo, 0)
+    }
+    dados: dict[str, Any] = {
+        "gerado_em": agora.isoformat(timespec="seconds"),
+        "relatorio_anterior": anterior["gerado_em"] if anterior else None,
+        "passos_com_falha": list(passos_com_falha),
+        "enunciados": enunciados,
+        "diferencas": diferencas if anterior else {},
+        "fontes_com_falha": com_falha,
+        "fontes_paradas": paradas,
+        "sem_origem": [
+            linha["external_id"]
+            for linha in linhas_canonicas(conexao, pasta_dados)
+            if not all((linha["origem"] or {}).get(campo) for campo in ORIGEM_OBRIGATORIA)
+        ],
+        "execucoes_sem_fim": _sem_fim(conexao),
+        "classificacao": _classificacao(conexao, pasta_dados, modelo),
+    }
+    dados["pontos"] = _pontos(dados, anterior)
+    return dados
+
+
+def primeira_linha(dados: dict[str, Any]) -> str:
+    """``TUDO CERTO`` ou ``ATENÇÃO: N pontos``."""
+    pontos = dados["pontos"]
+    return "ATENÇÃO: " + _plural(len(pontos), "ponto", "pontos") if pontos else "TUDO CERTO"
+
+
+def _alguns(itens: Sequence[str]) -> str:
+    resto = len(itens) - NA_TELA
+    return ", ".join(itens[:NA_TELA]) + (f" e mais {_milhar(resto)}" if resto > 0 else "")
+
+
+def _por_cento(parte: int, todo: int) -> str:
+    return f"{100 * parte / todo:.1f}%".replace(".", ",") if todo else "0%"
+
+
+def _data(momento: str | None) -> str:
+    return (em_brasilia(momento) or "nunca")[:16]
+
+
+def texto(dados: dict[str, Any]) -> str:
+    """O relatório em Markdown, em uma tela; as listas inteiras ficam no JSON."""
+    ia = dados["classificacao"]
+    linhas = [primeira_linha(dados), ""]
+    linhas += [f"- {ponto}" for ponto in dados["pontos"]]
+    linhas += ["", f"Relatório de {_data(dados['gerado_em'])}. Listas inteiras no arquivo `.json`."]
+
+    linhas += ["", "## Completude", ""]
+    total = _milhar(sum(dados["enunciados"].values()))
+    if dados["relatorio_anterior"] is None:
+        mudanca = "primeiro relatório, sem comparação"
+    elif dados["diferencas"]:
+        mudanca = "desde o anterior: " + _alguns(
+            [f"{grupo} {n:+d}" for grupo, n in dados["diferencas"].items()]
+        )
+    else:
+        mudanca = "sem mudança desde o anterior"
+    linhas.append(f"- **Enunciados:** {total} ({mudanca})")
+    falhas = [
+        f"{f['fonte_id']} (última boa: {_data(f['ultima_concluida'])};"
+        f" {_plural(f['semanas'] or 0, 'semana', 'semanas')})"
+        for f in dados["fontes_com_falha"]
+    ]
+    linhas.append(f"- **Fontes que falharam ou foram puladas:** {_alguns(falhas) or 'nenhuma'}")
+    paradas = [f["fonte_id"] for f in dados["fontes_paradas"]]
+    linhas.append(
+        f"- **Sem coleta há mais de {DIAS_SEM_COLETA} dias:** {_alguns(paradas) or 'nenhuma'}"
+    )
+    linhas.append(f"- **Sem origem completa:** {_alguns(dados['sem_origem']) or 'nenhum'}")
+    sem_fim = [f"{e['fonte_id']} em {_data(e['inicio'])}" for e in dados["execucoes_sem_fim"]]
+    linhas.append(f"- **Execuções interrompidas, sem registro de fim:** {_alguns(sem_fim) or '0'}")
+
+    linhas += ["", "## Classificação por área", ""]
+    linhas.append(f"- **Classificados:** {_milhar(ia['classificados'])} de {_milhar(ia['textos'])}")
+    linhas.append(
+        f"- **Sem classificação:** {_milhar(ia['na_fila'])} na fila,"
+        f" {_milhar(ia['na_fila_da_segunda_tentativa'])} à espera da segunda tentativa e"
+        f" {_milhar(len(ia['recusados_duas_vezes']))} recusados duas vezes"
+    )
+    motivos = [
+        f"{motivo} ({_por_cento(n, ia['respostas'])})"
+        for motivo, n in ia["rejeitadas_por_motivo"].items()
+    ]
+    linhas.append(
+        f"- **Rejeitadas na primeira tentativa:** {_por_cento(ia['rejeitadas'], ia['respostas'])}"
+        + (f": {_alguns(motivos)}" if motivos else "")
+    )
+    areas = [f"{area} {_milhar(n)}" for area, n in ia["por_area"].items()]
+    linhas.append(f"- **Por área:** {_alguns(areas) or 'nenhuma'}")
+    somas = Counter({t: sum(c.values()) for t, c in ia["por_tribunal"].items()})
+    tribunais = [f"{tribunal} {_milhar(n)}" for tribunal, n in somas.most_common()]
+    linhas.append(f"- **Por tribunal:** {_alguns(tribunais) or 'nenhum'}")
+    linhas += ["", "**Casos suspeitos** (área rara no tribunal; só aviso, nada foi alterado):", ""]
+    linhas += [
+        f"- `{c['external_id']}`: {c['area']} ({_por_cento(round(c['parte'] * 10**5), 10**5)})"
+        for c in ia["suspeitos"]
+    ] or ["- nenhum"]
+    return "\n".join(linhas) + "\n"
+
+
+def gravar(dados: dict[str, Any], pasta_dados: Path) -> Path:
+    """Grava o ``.json`` e o ``.md``; devolve o caminho do ``.md``."""
+    pasta = pasta_dados / "relatorios"
+    pasta.mkdir(parents=True, exist_ok=True)
+    carimbo = datetime.fromisoformat(dados["gerado_em"]).strftime("%Y%m%d-%H%M%S")
+    completo = json.dumps(dados, ensure_ascii=False, indent=1) + "\n"
+    (pasta / f"qualidade_{carimbo}.json").write_text(completo, encoding="utf-8")
+    destino = pasta / f"qualidade_{carimbo}.md"
+    destino.write_text(texto(dados), encoding="utf-8")
+    return destino

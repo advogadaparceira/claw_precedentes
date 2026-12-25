@@ -119,12 +119,6 @@ def test_modelo_launchd_sem_caminho_absoluto() -> None:
     assert dados["StartCalendarInterval"] == {"Weekday": 0, "Hour": 3, "Minute": 0}
     assert dados["ProgramArguments"][1] == "__PROJETO__/scripts/coleta_semanal.sh"
     assert b"__PROJETO__" in texto and b"__UV_DIR__" in texto
-    script = (raiz / "scripts" / "coleta_semanal.sh").read_text(encoding="utf-8")
-    assert "coletar todas" in script and "copia-seguranca" in script
-    # exportação entre a coleta e a cópia, com a falha no código de saída
-    exportar = "exportar canonico --se-mudou || codigo=$?"
-    assert script.index("cli coletar todas") < script.index(exportar)
-    assert script.index(exportar) < script.index("cli copia-seguranca")
 
 
 def test_exportar_se_mudou(

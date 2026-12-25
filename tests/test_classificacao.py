@@ -1,7 +1,10 @@
 import json
+import os
+import signal
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import pytest
@@ -216,16 +219,27 @@ def test_alvos_dos_pares(banco: tuple[sqlite3.Connection, Path, str]) -> None:
 
 
 class _ProvedorDoComando(ProvedorFalso):
-    """No lugar do ``ProvedorOllama`` no comando: digest certo ou errado."""
+    """No lugar do ``ProvedorOllama`` no comando: digest errado, Ollama fechado, interrupção."""
 
     digest_errado = False
+    fechado = False
+    respostas_do_comando: ClassVar[list[str]] = []
+    sinal: int | None = None
 
     def __init__(self, *_: object) -> None:
-        super().__init__([_resposta()] * 3, identificador="ollama:comando")
+        respostas = self.respostas_do_comando or [_resposta()] * 3
+        super().__init__(list(respostas), identificador="ollama:comando")
 
     def conferir_modelo(self) -> None:
+        if self.fechado:
+            raise httpx.ConnectError("recusado")
         if self.digest_errado:
             raise ollama.ModeloDiferente("digest esperado x, achado y")
+
+    def gerar(self, prompt: str, schema: Mapping[str, object] | None = None) -> str:
+        if self.sinal is not None and self.chamadas:
+            os.kill(os.getpid(), self.sinal)
+        return super().gerar(prompt, schema)
 
     def fechar(self) -> None:
         return None
@@ -283,3 +297,168 @@ def test_comando_com_outro_digest_nao_roda(
     assert cli.main(["classificar", "amostra"]) == 2
     assert "achado y" in capsys.readouterr().err
     assert cli.main(["classificar", "acervo", "--do-relatorio", "x"]) == 2
+
+
+def _mais_textos(conexao: sqlite3.Connection, pasta: Path, exec_id: str, ate: int) -> None:
+    for n in range(2, ate + 1):
+        enunciado = registro.Enunciado(f"TJSC:SUMULA:{n}", "TJSC", "SUMULA", None, str(n), "f")
+        registro.registrar_versao(
+            conexao, pasta, enunciado, TEXTO, "ENUNCIADO", {}, _captura(conexao), exec_id
+        )
+    conexao.commit()
+
+
+def _ultimo_fim(pasta: Path) -> tuple[str, str | None, dict[str, object]]:
+    conexao = abrir(pasta / cli.NOME_BANCO)
+    try:
+        fase, erro, contagens = conexao.execute(
+            "SELECT fase, erro, contagens_json FROM execucao_evento"
+            " WHERE modulo = 'classificacao' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    finally:
+        conexao.close()
+    return fase, erro, json.loads(contagens)
+
+
+@pytest.mark.parametrize(("limite_s", "feitas"), [(60, 2), (25, 1)])
+def test_espera_a_vez_e_retoma_ate_o_limite(
+    banco: tuple[sqlite3.Connection, Path, str], limite_s: float, feitas: int
+) -> None:
+    conexao, pasta, exec_id = banco
+    _mais_textos(conexao, pasta, exec_id, 2)
+    fila = classificacao.alvos(conexao, pasta)
+    # a vez vem, é devolvida no meio, falta duas vezes e volta
+    vezes = [True, False, False, True]
+    dormidas: list[float] = []
+
+    def pedir_vez() -> _Vez:
+        if not vezes.pop(0):
+            raise SemVez("vez_nao_veio", "modelo")
+        return _Vez()
+
+    espera = classificacao.Espera(10, limite_s, dormidas.append, iter(range(0, 1000, 3)).__next__)
+    provedor = ProvedorFalso([_resposta()] * 2, identificador="ollama:espera")
+    rodada = classificacao.classificar_fila(
+        conexao, provedor, fila, exec_id, pedir_vez, espera=espera
+    )
+    assert len(rodada.respostas) == feitas
+    assert (rodada.sem_vez is None) is (feitas == 2)
+    # cada falta custa os 3 s do pedido e os 10 s da espera; com 25 s só cabe uma espera
+    assert dormidas == ([10, 10] if feitas == 2 else [10])
+
+
+@pytest.mark.parametrize(
+    ("ruim", "regra"),
+    [
+        (_resposta(trecho="Trecho que não existe."), "letra por letra"),
+        (_resposta(legal_category_2=["prescrição"]), "só as áreas da lista"),
+        ("sem json", "só com o JSON pedido"),
+    ],
+)
+def test_segunda_tentativa_diz_o_motivo_e_a_regra(
+    banco: tuple[sqlite3.Connection, Path, str], ruim: str, regra: str
+) -> None:
+    conexao, pasta, exec_id = banco
+    (alvo,) = classificacao.alvos(conexao, pasta)
+    provedor = ProvedorFalso([ruim, _resposta()], identificador="ollama:novo")
+    assert classificacao.classificar(conexao, provedor, alvo, exec_id) is None
+    recusas = classificacao.recusadas(conexao, "ollama:novo")
+    assert list(recusas) == [alvo.versao_id]
+    motivo = recusas[alvo.versao_id]
+    assert classificacao.classificar(conexao, provedor, alvo, exec_id, motivo) is not None
+    primeiro, segundo = provedor.chamadas
+    assert segundo.startswith(primeiro)
+    frase = segundo.removeprefix(primeiro)
+    assert motivo in frase and regra in frase and frase.count("\n") == 1
+    linha = conexao.execute("SELECT prompt_versao FROM classificacao").fetchall()
+    assert [v for (v,) in linha] == ["cls_v2_r2"]
+    assert classificacao.recusadas(conexao, "ollama:novo") == {}
+
+
+def test_comando_segunda_tentativa_uma_vez_so(
+    comando: tuple[Path, list[bool]],
+    banco: tuple[sqlite3.Connection, Path, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pasta, vezes = comando
+    _mais_textos(banco[0], pasta, banco[2], 3)
+    monkeypatch.setattr(
+        _ProvedorDoComando,
+        "respostas_do_comando",
+        # três textos na fila principal, dois recusados; na segunda, um resolve e um não
+        [_resposta(), "sem json", "sem json", _resposta(), "sem json"],
+    )
+    vezes += [True] * 9
+    assert cli.main(["classificar", "acervo"]) == 0
+    fase, _, contagens = _ultimo_fim(pasta)
+    assert fase == "CONCLUIDA"
+    assert (contagens["aceitas"], contagens["rejeitadas"], contagens["faltam"]) == (1, 2, 0)
+    assert contagens["segunda_tentativa"] == {"aceitas": 1, "rejeitadas": 1}
+    assert contagens["faltam_na_segunda"] == 0
+    # não há terceira tentativa
+    assert cli.main(["classificar", "acervo"]) == 0
+    assert _ultimo_fim(pasta)[2]["segunda_tentativa"] == {"aceitas": 0, "rejeitadas": 0}
+
+
+def test_comando_maximo_continua_de_onde_parou(
+    comando: tuple[Path, list[bool]], banco: tuple[sqlite3.Connection, Path, str]
+) -> None:
+    pasta, vezes = comando
+    _mais_textos(banco[0], pasta, banco[2], 5)
+    vezes += [True] * 9
+    assert cli.main(["classificar", "acervo", "--maximo", "2"]) == 0
+    contagens = _ultimo_fim(pasta)[2]
+    assert (contagens["ja_feitos"], contagens["aceitas"], contagens["faltam"]) == (0, 2, 3)
+    assert cli.main(["classificar", "acervo", "--maximo", "1"]) == 0
+    contagens = _ultimo_fim(pasta)[2]
+    assert (contagens["ja_feitos"], contagens["aceitas"], contagens["faltam"]) == (2, 1, 2)
+    assert cli.main(["classificar", "acervo", "--maximo", "0"]) == 2
+
+
+def test_comando_acervo_desiste_no_limite(
+    comando: tuple[Path, list[bool]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pasta, vezes = comando
+    config = Config(pasta, "x", 0, 0, 1, "INFO", classificacao_limite_horas=0)
+    monkeypatch.setattr(cli, "carregar_config", lambda: config)
+    vezes.append(False)
+    assert cli.main(["classificar", "acervo"]) == 3
+    assert "faltam: 1" in capsys.readouterr().err
+    assert "sem_a_vez" in _ultimo_fim(pasta)[2]
+
+
+@pytest.mark.parametrize("sinal", [signal.SIGINT, signal.SIGTERM])
+def test_interrupcao_grava_o_fim_e_devolve_a_vez(
+    comando: tuple[Path, list[bool]],
+    banco: tuple[sqlite3.Connection, Path, str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sinal: int,
+) -> None:
+    pasta, vezes = comando
+    _mais_textos(banco[0], pasta, banco[2], 3)
+    devolvidas: list[int] = []
+    monkeypatch.setattr(_Vez, "__exit__", lambda *_: devolvidas.append(1))
+    monkeypatch.setattr(_ProvedorDoComando, "sinal", sinal)
+    vezes += [True] * 9
+    antes = signal.getsignal(signal.SIGTERM)
+    assert cli.main(["classificar", "acervo"]) == 130
+    assert signal.getsignal(signal.SIGTERM) is antes
+    fase, erro, contagens = _ultimo_fim(pasta)
+    assert fase == "ERRO" and (erro or "").startswith("interrompida")
+    assert (contagens["aceitas"], contagens["faltam"]) == (1, 2)
+    assert len(devolvidas) == 2  # uma na devolução comum, outra na interrupção
+    assert "INTERROMPIDA" in capsys.readouterr().err
+    assert banco[0].execute("SELECT COUNT(*) FROM classificacao").fetchone()[0] == 1
+
+
+def test_ollama_fechado_pula_e_deixa_registro(
+    comando: tuple[Path, list[bool]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pasta, _ = comando
+    monkeypatch.setattr(_ProvedorDoComando, "fechado", True)
+    assert cli.main(["classificar", "acervo"]) == cli.SAIDA_OLLAMA_FECHADO
+    fase, erro, _ = _ultimo_fim(pasta)
+    assert fase == "ERRO" and (erro or "").startswith("pulada: o Ollama está fechado")

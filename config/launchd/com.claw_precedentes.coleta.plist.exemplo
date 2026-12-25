@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Modelo de LaunchAgent da coleta semanal do claw_precedentes (brief 030).
-  Na instalação, troque os marcadores:
+  Modelo de LaunchAgent da rodada semanal do claw_precedentes (briefs 030 e 041).
+  Não copie à mão: ./scripts/agendamento.sh instalar troca os marcadores e liga.
     __PROJETO__  pasta do projeto (onde está pyproject.toml)
-    __UV_DIR__   pasta onde está o programa uv (veja com: dirname "$(command -v uv)")
+    __UV_DIR__   pasta onde está o programa uv
   Roda aos domingos às 3h. Se o computador estiver em repouso nessa hora, o macOS roda
   quando ele acordar; se estiver desligado, a coleta daquela semana não roda.
 -->
@@ -33,6 +33,8 @@
     <key>Minute</key>
     <integer>0</integer>
   </dict>
+  <key>ExitTimeOut</key>
+  <integer>60</integer>
   <key>StandardOutPath</key>
   <string>__PROJETO__/dados/logs/coleta_semanal.log</string>
   <key>StandardErrorPath</key>

@@ -56,3 +56,17 @@ def test_intervalo_por_dominio_do_exemplo() -> None:
 def test_intervalo_por_dominio_invalido(tabela: object) -> None:
     with pytest.raises(ConfigInvalida):
         validar({"contato_robo": "x", "intervalo_por_dominio": tabela})
+
+
+def test_espera_da_classificacao() -> None:
+    padrao = validar({"contato_robo": "x"})
+    assert (padrao.classificacao_espera_min, padrao.classificacao_limite_horas) == (10, 8)
+    tabela = {"espera_min": 1.5, "limite_horas": 0}
+    config = validar({"contato_robo": "x", "classificacao": tabela})
+    assert (config.classificacao_espera_min, config.classificacao_limite_horas) == (1.5, 0)
+
+
+@pytest.mark.parametrize("tabela", ["texto", {"espera_min": 0}, {"limite_horas": -1}])
+def test_espera_da_classificacao_invalida(tabela: object) -> None:
+    with pytest.raises(ConfigInvalida):
+        validar({"contato_robo": "x", "classificacao": tabela})

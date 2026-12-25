@@ -1,4 +1,4 @@
-"""Classificação por IA local da área do direito (briefs 031, 038 e 040).
+"""Classificação por IA local da área do direito (briefs 031, 038, 040 e 041).
 
 A IA nunca escreve nem altera texto jurídico: só escolhe valores dos vocabulários copiados do
 ``pandora_96`` e cita o trecho literal do enunciado que justifica a escolha. Tipo de ato e
@@ -12,16 +12,19 @@ Cada resposta é validada:
 
 Resposta válida: uma linha em ``classificacao`` e um evento ``CLASSIFICACAO``. Resposta
 inválida: só o evento ``CLASSIFICACAO`` com ``aceita`` falso e o motivo. Reclassificar nunca
-apaga a anterior. A classificação fica só no banco: a exportação não a leva.
+apaga a anterior. No acervo, cada rejeitada ganha uma segunda tentativa, e só uma. A
+classificação fica só no banco: a exportação não a leva.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import sqlite3
-from collections.abc import Callable, Iterable, Sequence
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,7 +37,11 @@ from claw_precedentes.ia.porteiro_cliente import SemVez
 from claw_precedentes.registro import gravar_evento
 from claw_precedentes.vocabulario import ler_json, publico_ou_privado
 
+log = logging.getLogger(__name__)
+
 PROMPT_VERSAO = "cls_v2"
+PROMPT_SEGUNDA = "cls_v2_r2"
+"""Segunda tentativa: o ``cls_v2`` com o motivo da recusa no fim."""
 FERRAMENTA = "claw_precedentes.classificacao"
 MAX_CATEGORIAS = 3
 FREIO_ITENS = 500
@@ -71,9 +78,22 @@ class Classificacao:
     confianca: float
 
 
-def montar_prompt(texto: str, tribunal: str, especie: str) -> str:
-    """Prompt ``cls_v2``: vocabulário fechado, texto inteiro e saída em JSON."""
-    return (
+def _aviso_da_recusa(motivo: str) -> str:
+    if motivo.startswith("trecho"):
+        regra = "copie o trecho do enunciado letra por letra"
+    elif motivo.startswith("legal_category_2"):
+        regra = f"use só as áreas da lista, de 1 a {MAX_CATEGORIAS}, escritas como estão nela"
+    else:
+        regra = "responda só com o JSON pedido, com todos os campos"
+    return f"Sua resposta anterior foi recusada ({motivo}): {regra}.\n"
+
+
+def montar_prompt(texto: str, tribunal: str, especie: str, recusa: str | None = None) -> str:
+    """Prompt ``cls_v2``: vocabulário fechado, texto inteiro e saída em JSON.
+
+    Com ``recusa`` (o motivo), é o ``cls_v2_r2``: o mesmo, com o motivo e a regra no fim.
+    """
+    prompt = (
         "Você classifica enunciados de jurisprudência brasileira por área do direito.\n"
         "Responda só com JSON nos campos legal_category_2, trecho e confianca.\n"
         f"- legal_category_2: de 1 a {MAX_CATEGORIAS} valores, só desta lista, o mais central"
@@ -84,6 +104,7 @@ def montar_prompt(texto: str, tribunal: str, especie: str) -> str:
         f"Tribunal: {tribunal}. Espécie: {especie}.\n"
         f"Enunciado:\n{texto}\n"
     )
+    return prompt if recusa is None else prompt + _aviso_da_recusa(recusa)
 
 
 def _espacos(texto: str) -> str:
@@ -192,6 +213,23 @@ def feitos(conexao: sqlite3.Connection, modelo: str, prompt_versao: str) -> set[
     return {int(v) for (v,) in (*aceitas, *eventos)}
 
 
+def recusadas(conexao: sqlite3.Connection, modelo: str) -> dict[int, str]:
+    """Versões rejeitadas no ``cls_v2`` que ainda não tiveram a segunda tentativa → motivo."""
+    com_segunda = feitos(conexao, modelo, PROMPT_SEGUNDA)
+    return {
+        int(versao_id): str(motivo)
+        for versao_id, motivo in conexao.execute(
+            "SELECT json_extract(dados_json, '$.versao_id'), json_extract(dados_json, '$.motivo')"
+            " FROM evento WHERE tipo_evento = 'CLASSIFICACAO'"
+            " AND json_extract(dados_json, '$.modelo') = ?"
+            " AND json_extract(dados_json, '$.prompt_versao') = ?"
+            " AND json_extract(dados_json, '$.aceita') = 0 ORDER BY id",
+            (modelo, PROMPT_VERSAO),
+        )
+        if int(versao_id) not in com_segunda
+    }
+
+
 def muitas_rejeitadas(conexao: sqlite3.Connection, modelo: str, prompt_versao: str) -> bool:
     """Freio: rejeitadas demais nas primeiras respostas deste modelo com este prompt."""
     aceitas = [
@@ -212,17 +250,26 @@ def amostra(todos: Iterable[Alvo], tamanho: int = 50) -> list[Alvo]:
 
 
 def classificar(
-    conexao: sqlite3.Connection, provedor: ProvedorLLM, alvo: Alvo, execucao_id: str
+    conexao: sqlite3.Connection,
+    provedor: ProvedorLLM,
+    alvo: Alvo,
+    execucao_id: str,
+    recusa: str | None = None,
 ) -> Classificacao | None:
-    """Classifica um enunciado e grava; devolve a classificação ou ``None`` se rejeitada."""
+    """Classifica um enunciado e grava; devolve a classificação ou ``None`` se rejeitada.
+
+    ``recusa`` é o motivo da primeira rejeição e faz desta a segunda tentativa.
+    """
+    prompt_versao = PROMPT_VERSAO if recusa is None else PROMPT_SEGUNDA
     base = {
         "versao_id": alvo.versao_id,
         "modelo": provedor.identificador,
-        "prompt_versao": PROMPT_VERSAO,
+        "prompt_versao": prompt_versao,
     }
     resposta = ""
     try:
-        resposta = provedor.gerar(montar_prompt(alvo.texto, alvo.court_name, alvo.especie), SCHEMA)
+        prompt = montar_prompt(alvo.texto, alvo.court_name, alvo.especie, recusa)
+        resposta = provedor.gerar(prompt, SCHEMA)
         resultado = validar(resposta, alvo.texto)
     except (ClassificacaoRejeitada, RuntimeError) as erro:
         gravar_evento(
@@ -245,7 +292,7 @@ def classificar(
         (
             agora_utc(),
             provedor.identificador,
-            PROMPT_VERSAO,
+            prompt_versao,
             FERRAMENTA,
             resultado.confianca,
             alvo.external_id,
@@ -274,12 +321,37 @@ class VezAberta(Protocol):
 
 
 @dataclass
+class Espera:
+    """Espera pela vez entre uma tentativa e outra, até um limite somado na rodada."""
+
+    intervalo_s: float
+    limite_s: float
+    dormir: Callable[[float], None] = time.sleep
+    relogio: Callable[[], float] = time.monotonic
+    esperado_s: float = 0
+
+    def outra_vez(self, gasto_s: float) -> bool:
+        """Soma o que a última tentativa gastou e dorme; falso se passaria do limite."""
+        self.esperado_s += gasto_s
+        if self.esperado_s + self.intervalo_s > self.limite_s:
+            return False
+        self.dormir(self.intervalo_s)
+        self.esperado_s += self.intervalo_s
+        return True
+
+
+@dataclass
 class Rodada:
     """O que foi respondido e por que parou antes do fim, se parou."""
 
     respostas: list[tuple[Alvo, Classificacao | None]] = field(default_factory=list)
     sem_vez: SemVez | None = None
     freada: bool = False
+
+    def contagens(self) -> dict[str, int]:
+        """Aceitas e rejeitadas até aqui."""
+        aceitas = sum(1 for _, resposta in self.respostas if resposta is not None)
+        return {"aceitas": aceitas, "rejeitadas": len(self.respostas) - aceitas}
 
 
 def classificar_fila(
@@ -289,27 +361,39 @@ def classificar_fila(
     execucao_id: str,
     pedir_vez: Callable[[], AbstractContextManager[VezAberta]],
     com_freio: bool = False,
+    recusas: Mapping[int, str] | None = None,
+    espera: Espera | None = None,
+    rodada: Rodada | None = None,
 ) -> Rodada:
     """Classifica a fila com a vez na mão, e a devolve a quem espera entre um item e outro.
 
-    Sem a vez, na entrada ou no meio, nada mais roda: o que falta fica para a próxima rodada.
-    ``com_freio`` para a rodada, e as seguintes, se ``muitas_rejeitadas``.
+    Sem a vez, na entrada ou no meio: com ``espera``, tenta de novo até o limite dela; sem
+    ``espera``, ou passado o limite, para, e o que falta fica para a próxima rodada.
+    ``com_freio`` para a rodada, e as seguintes, se ``muitas_rejeitadas``. ``recusas``
+    (``versao_id`` → motivo) faz da fila uma segunda tentativa. ``rodada`` recebe as respostas
+    uma a uma, para que quem chama as tenha mesmo se o programa for interrompido.
     """
     modelo = provedor.identificador
-    rodada = Rodada(freada=com_freio and muitas_rejeitadas(conexao, modelo, PROMPT_VERSAO))
+    rodada = Rodada() if rodada is None else rodada
+    rodada.freada = com_freio and muitas_rejeitadas(conexao, modelo, PROMPT_VERSAO)
     respondidas = len(feitos(conexao, modelo, PROMPT_VERSAO))
-    while not rodada.freada and len(rodada.respostas) < len(fila):
+    feitas = 0
+    while not rodada.freada and feitas < len(fila):
+        inicio = espera.relogio() if espera else 0.0
         try:
             with pedir_vez() as vez:
-                for alvo in fila[len(rodada.respostas) :]:
-                    rodada.respostas.append(
-                        (alvo, classificar(conexao, provedor, alvo, execucao_id))
-                    )
-                    if com_freio and respondidas + len(rodada.respostas) == FREIO_ITENS:
+                for alvo in fila[feitas:]:
+                    recusa = recusas[alvo.versao_id] if recusas is not None else None
+                    resposta = classificar(conexao, provedor, alvo, execucao_id, recusa)
+                    rodada.respostas.append((alvo, resposta))
+                    feitas += 1
+                    if com_freio and respondidas + feitas == FREIO_ITENS:
                         rodada.freada = muitas_rejeitadas(conexao, modelo, PROMPT_VERSAO)
                     if rodada.freada or vez.deve_devolver():
                         break
         except SemVez as motivo:
-            rodada.sem_vez = motivo
-            break
+            if espera is None or not espera.outra_vez(espera.relogio() - inicio):
+                rodada.sem_vez = motivo
+                break
+            log.info("sem a vez; tentando de novo: %s", motivo)
     return rodada

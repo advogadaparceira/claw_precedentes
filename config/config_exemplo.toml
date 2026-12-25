@@ -21,6 +21,13 @@ nivel_log = "INFO"
 # Sem esta chave, o comando recusa. O destino é decisão do dono.
 # destino_copia = "/caminho/da/pasta/de/copias"
 
+# Classificação por IA local (brief 041). Se a memória está com outro projeto, o programa espera
+# `espera_min` minutos e tenta de novo. Depois de `limite_horas` de espera somada, desiste, e o
+# que falta fica para a próxima rodada.
+[classificacao]
+espera_min = 10
+limite_horas = 8
+
 # Intervalo próprio de um domínio, quando o geral não basta (substitui o geral).
 # www.tst.jus.br: o portal respondeu HTTP 202 vazio (desafio) com 2 a 5 s (brief 010).
 [intervalo_por_dominio."www.tst.jus.br"]
