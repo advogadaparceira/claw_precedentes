@@ -25,13 +25,16 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 19 | 035 | Correção da situação dos precedentes: repercussão geral negada, textos que não são tese, temas do STJ sem tipo e itens cancelados | feito (488 temas negados, 46 textos sem tese, 40 temas do STJ sem tipo coletados, 9 enunciados com item cancelado); os três registros fora das regras foram resolvidos no 037 |
 | 20 | 036 | Exportação com origem completa, efeito e entrega semanal | feito (contrato 1.1; 10.484 enunciados com origem completa, 2.478 contam como vinculantes); instalação do agendamento e destino da cópia são do dono |
 | 21 | 037 | Registros que ainda contam como vinculantes sem dever | feito (7 registros corrigidos; 2.472 contam como vinculantes) |
-| — | 026 | Nova tentativa única: TST e TSE | aguardando: não antes de 07/12/2026 |
+| 22 | 038 | Troca do modelo local para o gemma4, fila de memória e nova medição da classificação | parado: o cliente do porteiro, copiado sem editar, traz caminho absoluto da máquina, que o `AGENTS` proíbe; abrir exceção no teste de guarda só para esse arquivo? |
+| — | 026 | Nova tentativa única: TST e TSE | feito, com parada: ponto final diferente no Tema 272 entre as duas páginas do TST; 327 enunciados do TST coletados; TSE continua bloqueado (403) |
 | — | 032 | Pangea/BNP do CNJ | aguardando: credencial de leitura do CNJ |
 | — | 033 | Sinais de terceiros | aguardando: decisão do dono sobre as fontes |
-| — | 034 | Corte silencioso do prompt na classificação pelo Ollama | aguardando: aprovação do dono; roda antes de nova classificação |
+| — | 034 | Corte silencioso do prompt na classificação pelo Ollama | substituído pelo 038 |
 
 ## Paradas em aberto
 
+- **038, cópia do cliente do porteiro:** (a) exceção no teste de guarda só para esse arquivo, conferida pelo sha256; (b) corrigir o caminho na origem, no `porteiro_local`. Detalhes em `docs/execucao/execucao_brief_038.md`.
+- **026, Tema 272 do TST:** as duas páginas oficiais só diferem no ponto final; manter o texto da Tabela Completa? E os repetitivos do TST entram na rodada semanal? Detalhes em `docs/execucao/execucao_brief_026.md`.
 - **031, concordância da IA abaixo de 80%:** (a) ajustar o prompt e repetir a amostra; (b) comparar modelos pelo brief 079 do pandora_96; (c) esperar o conjunto de referência do advogado. Detalhes em `docs/execucao/execucao_brief_031.md`.
 - **029, tipo de ato de CONTROVERSIA, PUIL e SIRDR do STJ:** o pandora_96 exige legal_case_type de lista fechada; (a) `tese` sem nível; (b) outro valor da lista; (c) só na exportação canônica. Detalhes em `docs/execucao/execucao_brief_029.md`.
 - **019, PDF em tabela de várias colunas (TJSC IRDR/IAC; TJES súmulas, IRDR e IAC; vale também para o TRF2 do 018):** o `pypdf` entrega as colunas em sequência, sem fronteira. Opções: (a) regra de extração por posição; (b) só número, processo e situação, sem texto; (c) esperar o Pangea/BNP. Detalhes em `docs/execucao/execucao_brief_019.md`.

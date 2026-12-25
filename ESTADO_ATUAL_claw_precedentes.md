@@ -1,6 +1,6 @@
 # ESTADO ATUAL — claw_precedentes
 
-**Versão:** 7 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas e TST súmulas); demais fontes em 2026-12-01
+**Versão:** 8 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas, TST súmulas e TST repetitivos); demais fontes em 2026-12-01
 
 ## 1. O que o software faz
 
@@ -11,7 +11,7 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Peça | Onde está | Estado | Medição |
 |---|---|---|---|
 | Plano versão 4 | `docs/plano_claw_precedentes_v4_2026-11-28.md` | aguardando deliberação do comitê | — |
-| Briefs 001 a 031 (exceto 026) e 035 a 037 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 519 testes, GATE VERDE |
+| Briefs 001 a 031 e 035 a 037 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 519 testes, GATE VERDE |
 | Banco append-only | `src/claw_precedentes/banco/` | pronto | — |
 | Contrato do identificador | `docs/contrato_identificador_v1.md` | versão 1.1 | — |
 | Memória dos sites (brief 027) | `registro.py`: `conferir_estrutura`, `fechar_memoria` | pronto em todas as fontes | 2 rodadas reais, 0 eventos falsos |
@@ -36,8 +36,8 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | TST | súmulas | Livro de Súmulas, OJs e PNs (RTF oficial, 26/09/2025) | 463 | 0 | `CERTIFICADO_COM_RESSALVAS` |
 | TST | OJs (Pleno 13, SBDI-1 421, SBDI-1T 79, SBDI-2 158, SDC 38) | idem | 709 (67 canceladas sem texto) | 0 | `CERTIFICADO_COM_RESSALVAS` |
 | TST | precedentes normativos | idem | 120 | 0 | `CERTIFICADO_COM_RESSALVAS` |
-| TST | IRR, IAC e IRDR | páginas do NUGEPAC | — | — | `SEM_COLETA_AUTOMATICA` em 2026-11-30 (bloqueio após 37 pedidos); nova tentativa única prevista |
-| TSE | súmulas | página oficial e PDF em `www.tse.jus.br` | — | — | `SEM_COLETA_AUTOMATICA` em 2026-11-30 (`robots.txt` responde 403, Akamai); releitura única prevista |
+| TST | IRR (322), IAC (3) e IRDR (2) | páginas do NUGEPAC | 327 (1 sem texto) | 0 | `CERTIFICADO_COM_RESSALVAS`; fora da rodada semanal |
+| TSE | súmulas | página oficial e PDF em `www.tse.jus.br` | — | — | `SEM_COLETA_AUTOMATICA` (`robots.txt` responde 403, Akamai; relido em 2026-12-25) |
 | STM | súmulas | página oficial (`www.stm.jus.br/processos/sumulas`) | 18 (6 canceladas) | 0 | `CERTIFICADO_COM_RESSALVAS` (selo "Expirado"; conferir com Pangea/BNP) |
 | STM | temas repetitivos, IRDR, IAC | — | — | — | não encontrados em fonte permitida (`jurisprudencia.stm.jus.br` proíbe tudo) |
 | TNU | súmulas | lista e página de cada súmula (CJF) | 89 (11 canceladas, 4 alteradas) | 0 | `CERTIFICADO_COM_RESSALVAS` |
@@ -128,7 +128,8 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 - Instalação do LaunchAgent da coleta semanal: comandos no relatório do brief 030 (2026-12-01).
 - Tabela de situação do STJ e lista de valores de `tipoPrecedente`: preencher depois da primeira coleta real (2026-11-29).
 - Súmulas do STJ: sem fonte automática; caminhos sem contornar o bloqueio são pedido ao STJ ou Pangea/BNP (2026-11-30).
-- Nova tentativa única dos repetitivos do TST e releitura única do `robots.txt` do TSE, juntas, em outro dia a decidir pelo dono (2026-11-30).
+- Repetitivos do TST: decidir se entram na rodada semanal, e o ponto final do Tema 272; a exportação ainda não os inclui (2026-12-25).
+- Brief 038 (troca para o gemma4) parado: cópia do cliente do porteiro traz caminho absoluto da máquina (2026-12-25).
 - Parada dos briefs 018 e 019: PDF em tabela de várias colunas (TRF2, TJSC, TJES) — regra por posição, só dados sem texto, ou Pangea/BNP (2026-12-01).
 - Súmulas do TRT6 aguardando o Pangea; conferência das súmulas dos TRTs 8, 9, 12 e 18 com as páginas oficiais (brief 020, 2026-12-01).
 - Pendências do brief 022: TRT16 (súmulas em PDF; IRDR/IAC no precedentesWeb); súmulas 1 e 2 do TRT11 com número inválido no Pangea (2026-12-01).
