@@ -212,6 +212,8 @@ Sequenciais, sem prazos fixados. O que se aprova é a sequência e o critério d
 4. Se aprovado, a carga completa é feita pelo canal oficial, quando a credencial chegar. Se a credencial for negada, a decisão sobre usar a consulta pública volta ao comitê com o resultado do teste.
 5. Se falhar nos requisitos 1 ou 2, esta etapa sai do plano e o trabalho começa pela etapa 3.
 
+> **Decisão do dono, 26/12/2026 (brief 044):** a consulta pública pode ser usada também na rotina, em ritmo baixo, se o teste passar. Deixa de ser usada se o CNJ proibir ou se o site passar a bloquear. Substitui, nesse ponto, os itens 2 e 4. O teste passou para a repercussão geral do STF; cada outra espécie ou tribunal depende de medição própria. Detalhes em `docs/execucao/execucao_brief_044.md`.
+
 **Concluída quando** todos os enunciados disponíveis estão no banco, com origem registrada, e uma segunda carga não duplica nada.
 
 ### Etapa 3. Tribunais superiores

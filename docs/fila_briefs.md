@@ -31,14 +31,16 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 25 | 041 | Rotina completa pelo software, fora do Claude Code: repetição automática, relatório de qualidade, classificação na rodada semanal e instalação com um comando | feito; sem agendamento, por decisão do dono (2026-12-26) |
 | 26 | 042 | STF pelo Pangea enquanto o site oficial recusar acesso, temas da TNU e áreas secundárias fora da lista | feito (TNU de volta; recusados de 176 para 92; Pangea não usado para o STF: cobre 17%, 0% e 31%) |
 | 27 | 043 | STF com poucos acessos por rodada e situação dos temas 87 e 130 da TNU | feito (cerca de 149 acessos por rodada; temas corrigidos; o STF ainda responde 403) |
-| 28 | 044 | STF e lacunas pela consulta pública do Pangea/BNP do CNJ, sem credencial | em execução |
+| 28 | 044 | STF e lacunas pela consulta pública do Pangea/BNP do CNJ, sem credencial | feito (repercussão geral pelo Pangea/BNP, 55 temas novos; súmulas e vinculantes não passaram: 61% e 68% de textos iguais); perguntas ao dono abaixo |
 | — | 026 | Nova tentativa única: TST e TSE | feito (327 enunciados do TST coletados; TSE continua bloqueado, 403) |
-| — | 032 | Pangea/BNP do CNJ | aguardando: credencial de leitura do CNJ |
+| — | 032 | Pangea/BNP do CNJ | substituído pelo 044 |
 | — | 033 | Sinais de terceiros | aguardando: decisão do dono sobre as fontes |
 | — | 034 | Corte silencioso do prompt na classificação pelo Ollama | substituído pelo 038 |
 
 ## Paradas em aberto
 
+- **044, súmulas e súmulas vinculantes do STF:** o texto do Pangea/BNP não serve (61% e 68% iguais). Usar só como aviso de súmula nova ou de mudança de situação, sem gravar texto? Detalhes em `docs/execucao/execucao_brief_044.md`.
+- **044, lacunas:** o Pangea/BNP tem 1.115 enunciados de tribunais ou espécies que o banco não tem. Autorizar um brief para coletá-los, medindo antes o texto? Pode resolver as paradas 018 e 019.
 - **029, tipo de ato de CONTROVERSIA, PUIL e SIRDR do STJ:** o pandora_96 exige legal_case_type de lista fechada; (a) `tese` sem nível; (b) outro valor da lista; (c) só na exportação canônica. Detalhes em `docs/execucao/execucao_brief_029.md`.
 - **019, PDF em tabela de várias colunas (TJSC IRDR/IAC; TJES súmulas, IRDR e IAC; vale também para o TRF2 do 018):** o `pypdf` entrega as colunas em sequência, sem fronteira. Opções: (a) regra de extração por posição; (b) só número, processo e situação, sem texto; (c) esperar o Pangea/BNP. Detalhes em `docs/execucao/execucao_brief_019.md`.
 - **018, IRDR e IAC do TRF2:** os PDFs de controle (uma página cada) saem do `pypdf` com os campos de temas diferentes fora de ordem. Opções: (a) aprovar regra de extração por posição; (b) coletar só a tabela de IRDR suscitados, sem texto; (c) esperar o Pangea/BNP (brief 032). Detalhes em `docs/execucao/execucao_brief_018.md`.
