@@ -12,12 +12,8 @@ from typing import Any
 from claw_precedentes import __version__, execucao, registro
 from claw_precedentes.banco.conexao import abrir, abrir_para_migracao
 from claw_precedentes.banco.migracoes import aplicar
-from claw_precedentes.coleta.http import (
-    AcessoBloqueado,
-    AcessoProibido,
-    ClienteHttp,
-    FalhaDeAcesso,
-)
+from claw_precedentes.coleta.captura import cliente_da_fonte
+from claw_precedentes.coleta.http import AcessoBloqueado, AcessoProibido, FalhaDeAcesso
 from claw_precedentes.config import Config, carregar_config
 from claw_precedentes.fontes import (
     pangea,
@@ -131,7 +127,7 @@ def _coletar_stj(args: argparse.Namespace) -> int:
 def _executar_coleta_stj(args: argparse.Namespace) -> int:
     config = carregar_config()
     configurar_log(config)
-    with ClienteHttp(config) as cliente:
+    with cliente_da_fonte(config, stj.FONTE_ID) as cliente:
         if args.inspecionar:
             relatorio = stj.inspecionar(cliente)
             print(json.dumps(relatorio, ensure_ascii=False, indent=2))
@@ -175,7 +171,7 @@ def _coletar_stj_sumulas_pdf(args: argparse.Namespace) -> int:
 def _executar_coleta_stj_sumulas_pdf(args: argparse.Namespace) -> int:
     config = carregar_config()
     configurar_log(config)
-    with ClienteHttp(config) as cliente:
+    with cliente_da_fonte(config, stj_sumulas_pdf.FONTE_ID) as cliente:
         if args.inspecionar:
             relatorio = stj_sumulas_pdf.inspecionar(cliente)
             print(json.dumps(relatorio, ensure_ascii=False, indent=2))
@@ -285,7 +281,7 @@ def _executar_coleta_stf(args: argparse.Namespace) -> int:
     fonte = FONTES_STF[args.fonte]
     config = carregar_config()
     configurar_log(config)
-    with ClienteHttp(config) as cliente:
+    with cliente_da_fonte(config, args.fonte) as cliente:
         if args.inspecionar:
             relatorio = fonte.inspecionar(cliente)
             print(json.dumps(relatorio, ensure_ascii=False, indent=2))
@@ -365,7 +361,7 @@ def _coletar_pangea(args: argparse.Namespace) -> int:
     config = carregar_config()
     configurar_log(config)
     try:
-        with ClienteHttp(config) as cliente:
+        with cliente_da_fonte(config, config_pangea.fonte_id) as cliente:
             if args.inspecionar:
                 relatorio = pangea.inspecionar(cliente, config_pangea)
                 print(json.dumps(relatorio, ensure_ascii=False, indent=2))
@@ -473,6 +469,8 @@ def _classificar(args: argparse.Namespace) -> int:
     config = carregar_config()
     configurar_log(config)
     _preparar_banco(config)
+    if args.alcance == "revalidar":
+        return _revalidar(config)
     # sinal que já vinha ignorado (nohup) continua ignorado
     sinais = [s for s in (signal.SIGTERM, signal.SIGHUP) if signal.getsignal(s) != signal.SIG_IGN]
     anteriores = {s: signal.signal(s, _encerrar) for s in sinais}
@@ -481,6 +479,30 @@ def _classificar(args: argparse.Namespace) -> int:
     finally:
         for sinal, anterior in anteriores.items():
             signal.signal(sinal, anterior)
+
+
+def _revalidar(config: Config) -> int:
+    """Reaproveita respostas guardadas; não chama a IA nem pede a vez."""
+    from claw_precedentes import classificacao, ia
+    from claw_precedentes.ia.ollama import ProvedorOllama
+
+    # só o nome do modelo: nenhuma chamada é feita
+    provedor = ProvedorOllama(ia.MODELO_IA, ia.DIGEST_IA, ia.PORTA_IA, ia.NUM_CTX_IA)
+    provedor.fechar()
+    conexao = abrir(config.pasta_dados / NOME_BANCO)
+    try:
+        exec_id = execucao.iniciar(conexao, "classificacao", "revalidar")
+        try:
+            todos = classificacao.alvos(conexao, config.pasta_dados)
+            contagens = classificacao.revalidar(conexao, provedor.identificador, todos, exec_id)
+        except Exception as erro:
+            execucao.falhar(conexao, exec_id, "classificacao", "revalidar", {}, repr(erro))
+            raise
+        execucao.concluir(conexao, exec_id, "classificacao", "revalidar", contagens)
+    finally:
+        conexao.close()
+    print(json.dumps(contagens, ensure_ascii=False))
+    return 0
 
 
 def _executar_classificacao(args: argparse.Namespace, config: Config) -> int:
@@ -932,7 +954,11 @@ def montar_parser() -> argparse.ArgumentParser:
     p_classificar = sub.add_parser(
         "classificar", help="classifica por IA local, com a vez na fila de memória do porteiro"
     )
-    p_classificar.add_argument("alcance", choices=["amostra", "acervo"])
+    p_classificar.add_argument(
+        "alcance",
+        choices=["amostra", "acervo", "revalidar"],
+        help="revalidar reaproveita respostas guardadas, sem chamar a IA",
+    )
     p_classificar.add_argument("--tamanho", type=int, default=50)
     p_classificar.add_argument(
         "--do-relatorio",

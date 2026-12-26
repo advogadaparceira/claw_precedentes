@@ -6,7 +6,8 @@ hierarquia vêm de tabela fixa e nunca passam pela IA (regra 12). ``legal_catego
 privado) também: sai da primeira área, por ``area_publico_privado.json``.
 
 Cada resposta é validada:
-- ``legal_category_2`` com 1 a 3 valores, todos no vocabulário;
+- ``legal_category_2`` com 1 a 3 valores e o primeiro, a área principal, no vocabulário; os
+  secundários fora do vocabulário são descartados e ficam em ``areas_descartadas`` (brief 042);
 - ``trecho`` presente, literalmente, no texto (sem diferença de espaços);
 - ``confianca`` entre 0 e 1.
 
@@ -44,6 +45,7 @@ PROMPT_SEGUNDA = "cls_v2_r2"
 """Segunda tentativa: o ``cls_v2`` com o motivo da recusa no fim."""
 FERRAMENTA = "claw_precedentes.classificacao"
 MAX_CATEGORIAS = 3
+FORA_DO_VOCABULARIO = "legal_category_2 fora do vocabulário"
 FREIO_ITENS = 500
 FREIO_REJEITADAS = 0.15
 """O acervo para se mais que esta parte das primeiras ``FREIO_ITENS`` respostas for rejeitada."""
@@ -76,6 +78,7 @@ class Classificacao:
     categorias_2: list[str]
     trecho: str
     confianca: float
+    descartadas: list[str] = field(default_factory=list)
 
 
 def _aviso_da_recusa(motivo: str) -> str:
@@ -119,9 +122,10 @@ def validar(resposta: str, texto: str) -> Classificacao:
     categorias_2 = dados.get("legal_category_2")
     if not isinstance(categorias_2, list) or not 1 <= len(categorias_2) <= MAX_CATEGORIAS:
         raise ClassificacaoRejeitada(f"legal_category_2 inválida: {categorias_2!r}")
-    fora = [c for c in categorias_2 if c not in _codigos("legal_category_2")]
-    if fora:
-        raise ClassificacaoRejeitada(f"legal_category_2 fora do vocabulário: {fora}")
+    vocabulario = _codigos("legal_category_2")
+    fora = [c for c in categorias_2 if c not in vocabulario]
+    if categorias_2[0] in fora:
+        raise ClassificacaoRejeitada(f"{FORA_DO_VOCABULARIO}: {fora}")
     trecho = dados.get("trecho")
     if not isinstance(trecho, str) or not trecho.strip():
         raise ClassificacaoRejeitada("trecho ausente")
@@ -132,8 +136,10 @@ def validar(resposta: str, texto: str) -> Classificacao:
         raise ClassificacaoRejeitada(f"confianca inválida: {confianca!r}")
     if not 0 <= float(confianca) <= 1:
         raise ClassificacaoRejeitada(f"confianca fora de 0 a 1: {confianca!r}")
-    areas = [str(c) for c in categorias_2]
-    return Classificacao(publico_ou_privado(areas[0]), areas, trecho, float(confianca))
+    areas = [str(c) for c in categorias_2 if c not in fora]
+    return Classificacao(
+        publico_ou_privado(areas[0]), areas, trecho, float(confianca), [str(c) for c in fora]
+    )
 
 
 @dataclass(frozen=True)
@@ -281,18 +287,35 @@ def classificar(
         )
         conexao.commit()
         return None
-    campos = {
+    _gravar_aceita(conexao, alvo, resultado, base, execucao_id)
+    conexao.commit()
+    return resultado
+
+
+def _gravar_aceita(
+    conexao: sqlite3.Connection,
+    alvo: Alvo,
+    resultado: Classificacao,
+    base: Mapping[str, Any],
+    execucao_id: str,
+    marcas: Mapping[str, Any] | None = None,
+) -> None:
+    """Uma linha em ``classificacao`` e o evento correspondente; ``marcas`` vai nos dois."""
+    campos: dict[str, Any] = {
         "legal_category_1": resultado.categoria_1,
         "legal_category_1_origem": "tabela",
         "legal_category_2": resultado.categorias_2,
+        **(marcas or {}),
     }
+    if resultado.descartadas:
+        campos["areas_descartadas"] = resultado.descartadas
     cursor = conexao.execute(
         "INSERT INTO classificacao (criado_em, modelo, prompt_versao, ferramenta, confianca,"
         " external_id, versao_id, campos_json, trechos_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             agora_utc(),
-            provedor.identificador,
-            prompt_versao,
+            base["modelo"],
+            base["prompt_versao"],
             FERRAMENTA,
             resultado.confianca,
             alvo.external_id,
@@ -308,8 +331,59 @@ def classificar(
         execucao_id,
         external_id=alvo.external_id,
     )
+
+
+def revalidar(
+    conexao: sqlite3.Connection, modelo: str, todos: Iterable[Alvo], execucao_id: str
+) -> dict[str, int]:
+    """Reaproveita, sem chamar a IA, respostas recusadas só por área fora do vocabulário.
+
+    Vale para textos recusados nas duas tentativas e sem resposta aceita. Tenta primeiro a
+    segunda resposta e depois a primeira. A que passa na validação atual vira linha nova em
+    ``classificacao``, com o ``prompt_versao`` dela, ``revalidada`` e o evento de origem.
+    """
+    respostas: dict[int, dict[str, tuple[int, dict[str, Any]]]] = {}
+    aceitas: set[int] = set()
+    for evento_id, texto in conexao.execute(
+        "SELECT id, dados_json FROM evento WHERE tipo_evento = 'CLASSIFICACAO'"
+        " AND json_extract(dados_json, '$.modelo') = ? ORDER BY id",
+        (modelo,),
+    ):
+        dados = json.loads(texto)
+        if dados["prompt_versao"] not in (PROMPT_VERSAO, PROMPT_SEGUNDA):
+            continue
+        if dados["aceita"]:
+            aceitas.add(dados["versao_id"])
+        else:
+            por_prompt = respostas.setdefault(dados["versao_id"], {})
+            por_prompt[dados["prompt_versao"]] = (evento_id, dados)
+    contagens = {"recusados_duas_vezes": 0, "revalidadas": 0, "continuam_recusados": 0}
+    for alvo in todos:
+        guardadas = respostas.get(alvo.versao_id, {})
+        if alvo.versao_id in aceitas or PROMPT_SEGUNDA not in guardadas:
+            continue
+        contagens["recusados_duas_vezes"] += 1
+        for prompt_versao in (PROMPT_SEGUNDA, PROMPT_VERSAO):
+            evento_id, dados = guardadas.get(prompt_versao, (0, {"motivo": ""}))
+            if not str(dados["motivo"]).startswith(FORA_DO_VOCABULARIO):
+                continue
+            try:
+                resultado = validar(dados["resposta"], alvo.texto)
+            except ClassificacaoRejeitada:
+                continue
+            base = {
+                "versao_id": alvo.versao_id,
+                "modelo": modelo,
+                "prompt_versao": prompt_versao,
+            }
+            marcas = {"revalidada": True, "evento_de_origem": evento_id}
+            _gravar_aceita(conexao, alvo, resultado, base, execucao_id, marcas)
+            contagens["revalidadas"] += 1
+            break
+        else:
+            contagens["continuam_recusados"] += 1
     conexao.commit()
-    return resultado
+    return contagens
 
 
 class VezAberta(Protocol):

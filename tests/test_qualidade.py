@@ -12,7 +12,7 @@ import pytest
 from claw_precedentes import classificacao, cli, execucao, qualidade, registro
 from claw_precedentes.banco.conexao import abrir, abrir_para_migracao
 from claw_precedentes.banco.migracoes import aplicar
-from claw_precedentes.coleta.captura import guardar
+from claw_precedentes.coleta.captura import guardar, guardar_falha
 from claw_precedentes.config import Config
 
 MODELO = "ollama:falso"
@@ -104,6 +104,13 @@ def test_fontes_com_falha_e_paradas(banco: Banco) -> None:
     assert (falha["fonte_id"], falha["motivo"], falha["semanas"]) == ("fonte-boa", "bloqueada", 2)
     assert [f["fonte_id"] for f in dados["fontes_paradas"]] == ["fonte-boa", "fonte-nunca"]
     assert qualidade.primeira_linha(dados) == "ATENÇÃO: 2 pontos"
+    assert falha["pagina_guardada"] is None
+    pedido = httpx.Request("GET", "https://exemplo.invalid/p.html")
+    guardar_falha(banco[1], "fonte-boa", httpx.Response(200, content=b"x", request=pedido), "?")
+    dados = _medir(banco, dias=15)
+    caminho = dados["fontes_com_falha"][0]["pagina_guardada"]
+    assert (banco[1] / caminho).read_bytes() == b"x"
+    assert caminho in qualidade.texto(dados)
     # no limite de 14 dias ainda não é parada
     assert _medir(banco, dias=14)["fontes_paradas"] == []
 

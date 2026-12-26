@@ -84,6 +84,7 @@ def test_classificacao_valida_grava(banco: tuple[sqlite3.Connection, Path, str])
     ("campos", "motivo"),
     [
         ({"legal_category_2": ["inventado"]}, "legal_category_2 fora"),
+        ({"legal_category_2": ["saude", "administrativo"]}, "legal_category_2 fora"),
         ({"legal_category_2": []}, "legal_category_2 inválida"),
         ({"trecho": "frase que não está no texto"}, "trecho não está"),
         ({"confianca": 1.5}, "confianca fora"),
@@ -103,6 +104,78 @@ def test_resposta_invalida_e_rejeitada(
         ).fetchone()[0]
     )
     assert evento["aceita"] is False and motivo in evento["motivo"]
+
+
+def test_area_secundaria_fora_da_lista_e_descartada(
+    banco: tuple[sqlite3.Connection, Path, str],
+) -> None:
+    conexao, pasta, exec_id = banco
+    (alvo,) = classificacao.alvos(conexao, pasta)
+    provedor = ProvedorFalso([_resposta(legal_category_2=["administrativo", "rural", "trabalho"])])
+    resultado = classificacao.classificar(conexao, provedor, alvo, exec_id)
+    assert resultado is not None
+    assert resultado.categorias_2 == ["administrativo", "trabalho"]
+    (campos,) = conexao.execute("SELECT campos_json FROM classificacao").fetchone()
+    assert json.loads(campos)["areas_descartadas"] == ["rural"]
+
+
+def _recusada(
+    conexao: sqlite3.Connection, versao_id: int, prompt: str, areas: list[str], **campos: object
+) -> None:
+    registro.gravar_evento(
+        conexao,
+        "CLASSIFICACAO",
+        {
+            "versao_id": versao_id,
+            "modelo": "ollama:falso",
+            "prompt_versao": prompt,
+            "aceita": False,
+            "motivo": campos.pop("motivo", f"legal_category_2 fora do vocabulário: {areas}"),
+            "resposta": _resposta(legal_category_2=areas, **campos),
+        },
+        None,
+    )
+
+
+def test_revalidar_prefere_a_segunda_e_nao_repete(
+    banco: tuple[sqlite3.Connection, Path, str],
+) -> None:
+    conexao, pasta, exec_id = banco
+    _mais_textos(conexao, pasta, exec_id, 6)
+    v = {a.external_id[-1]: a.versao_id for a in classificacao.alvos(conexao, pasta)}
+    um, dois = classificacao.PROMPT_VERSAO, classificacao.PROMPT_SEGUNDA
+    # 1: as duas servem, vale a segunda
+    _recusada(conexao, v["1"], um, ["trabalho", "rural"])
+    _recusada(conexao, v["1"], dois, ["administrativo", "saude"])
+    # 2: a segunda ainda não serve, vale a primeira
+    _recusada(conexao, v["2"], um, ["trabalho", "rural"])
+    _recusada(conexao, v["2"], dois, ["saude"])
+    # 3: a área passaria, o trecho não
+    _recusada(conexao, v["3"], um, ["rural"])
+    _recusada(conexao, v["3"], dois, ["trabalho", "rural"], trecho="não está no texto")
+    # 4: recusada por outro motivo; 5: ainda sem a segunda tentativa
+    _recusada(conexao, v["4"], um, ["trabalho"], motivo="trecho ausente")
+    _recusada(conexao, v["4"], dois, ["trabalho"], motivo="trecho ausente")
+    _recusada(conexao, v["5"], um, ["trabalho", "rural"])
+    conexao.commit()
+    antigos = conexao.execute("SELECT * FROM evento ORDER BY id").fetchall()
+
+    def revalidar() -> dict[str, int]:
+        todos = classificacao.alvos(conexao, pasta)
+        return classificacao.revalidar(conexao, "ollama:falso", todos, exec_id)
+
+    assert revalidar() == {"recusados_duas_vezes": 4, "revalidadas": 2, "continuam_recusados": 2}
+    linhas = conexao.execute(
+        "SELECT versao_id, prompt_versao, campos_json FROM classificacao ORDER BY versao_id"
+    ).fetchall()
+    assert [(n, p) for n, p, _ in linhas] == [(v["1"], dois), (v["2"], um)]
+    campos = json.loads(linhas[0][2])
+    assert campos["legal_category_2"] == ["administrativo"]
+    assert campos["areas_descartadas"] == ["saude"]
+    assert campos["revalidada"] is True and campos["evento_de_origem"]
+    novos = conexao.execute("SELECT * FROM evento ORDER BY id").fetchall()
+    assert [tuple(e) for e in novos[: len(antigos)]] == [tuple(e) for e in antigos]
+    assert revalidar()["revalidadas"] == 0
 
 
 def test_publico_privado_vem_da_primeira_area_e_nao_da_ia() -> None:
@@ -318,6 +391,20 @@ def _ultimo_fim(pasta: Path) -> tuple[str, str | None, dict[str, object]]:
     finally:
         conexao.close()
     return fase, erro, json.loads(contagens)
+
+
+def test_comando_revalidar_nao_chama_a_ia(
+    comando: tuple[Path, list[bool]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Ollama fechado e nenhuma vez combinada: qualquer uso dos dois falharia
+    monkeypatch.setattr(_ProvedorDoComando, "fechado", True)
+    assert cli.main(["classificar", "revalidar"]) == 0
+    contagens = json.loads(capsys.readouterr().out)
+    assert contagens == {"recusados_duas_vezes": 0, "revalidadas": 0, "continuam_recusados": 0}
+    fase, erro, _ = _ultimo_fim(comando[0])
+    assert (fase, erro) == ("CONCLUIDA", None)
 
 
 @pytest.mark.parametrize(("limite_s", "feitas"), [(60, 2), (25, 1)])

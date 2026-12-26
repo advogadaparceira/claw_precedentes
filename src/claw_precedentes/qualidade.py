@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from claw_precedentes import classificacao
+from claw_precedentes.coleta.captura import falha_guardada
 from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
 
 DIAS_SEM_COLETA = 14
@@ -65,7 +66,7 @@ def _execucoes(conexao: sqlite3.Connection, modulo: str) -> dict[str, list[dict[
 
 
 def _fontes(
-    conexao: sqlite3.Connection, fontes: Sequence[str], agora: datetime
+    conexao: sqlite3.Connection, pasta_dados: Path, fontes: Sequence[str], agora: datetime
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Fontes cuja última coleta não terminou bem, e fontes sem coleta há mais de 14 dias."""
     execucoes = _execucoes(conexao, "coleta")
@@ -81,7 +82,9 @@ def _fontes(
             "semanas": None if dias is None else dias // 7,
         }
         if da_fonte and da_fonte[-1]["fase"] != "CONCLUIDA":
-            com_falha.append({**ficha, "motivo": da_fonte[-1]["erro"]})
+            pagina = falha_guardada(pasta_dados, fonte_id, da_fonte[-1]["inicio"])
+            falha = {**ficha, "motivo": da_fonte[-1]["erro"], "pagina_guardada": pagina}
+            com_falha.append(falha)
         if dias is None or dias > DIAS_SEM_COLETA:
             paradas.append(ficha)
     return com_falha, paradas
@@ -235,7 +238,7 @@ def medir(
 ) -> dict[str, Any]:
     """Todas as medidas do relatório; ``fontes`` são as da rodada semanal."""
     anterior = _anterior(pasta_dados / "relatorios")
-    com_falha, paradas = _fontes(conexao, fontes, agora)
+    com_falha, paradas = _fontes(conexao, pasta_dados, fontes, agora)
     enunciados = {
         f"{tribunal} {especie}": int(n)
         for tribunal, especie, n in conexao.execute(
@@ -311,6 +314,11 @@ def texto(dados: dict[str, Any]) -> str:
         for f in dados["fontes_com_falha"]
     ]
     linhas.append(f"- **Fontes que falharam ou foram puladas:** {_alguns(falhas) or 'nenhuma'}")
+    linhas += [
+        f"  - página que o programa não reconheceu, de {f['fonte_id']}: `{f['pagina_guardada']}`"
+        for f in dados["fontes_com_falha"]
+        if f["pagina_guardada"]
+    ]
     paradas = [f["fonte_id"] for f in dados["fontes_paradas"]]
     linhas.append(
         f"- **Sem coleta há mais de {DIAS_SEM_COLETA} dias:** {_alguns(paradas) or 'nenhuma'}"

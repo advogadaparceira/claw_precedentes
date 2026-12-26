@@ -32,7 +32,7 @@ class Site:
 
     def temas(self) -> None:
         utf8 = "text/html; charset=utf-8"
-        self.paginas[temas.url_da_pagina(0)] = (_ler("temas_0.html"), utf8)
+        self.paginas[temas.url_da_pagina(1)] = (_ler("temas_1.html"), utf8)
         self.paginas[temas.url_da_pagina(2)] = (_ler("temas_2.html"), utf8)
 
     def trocar(self, url: str, antes: str, depois: str) -> None:
@@ -221,10 +221,7 @@ def test_temas_paginacao_tese_questao_e_segunda_coleta(ambiente: Ambiente) -> No
         {
             "Processo": "PEDILEF 0001/ XX",
             "Decisão de afetação": "01/01/2010",
-            "Relator (a)": "Juiz Federal Inventado",
-            "Julgado em": "02/02/2011",
-            "Acórdão publicado em": "03/03/2011",
-            "Trânsito em julgado": "04/04/2011",
+            "Relator(a)": "Juiz Federal Inventado",
         }
     ]
     tipo, texto, campos = _versao(conexao, pasta, "TNU:TEMA_REPETITIVO:2")
@@ -232,7 +229,7 @@ def test_temas_paginacao_tese_questao_e_segunda_coleta(ambiente: Ambiente) -> No
     assert texto == "Saber se a questão inventada dois procede."
     assert campos["rotulados"] == {
         "Questão submetida a julgamento": "Saber se a questão inventada dois procede.",
-        "Tese firmada": "",
+        "Tese firmada": temas.SEM_TESE,
         "Entendimento anterior": "Entendimento antigo inventado.",
     }
     assert _coleta(conexao, "TNU:TEMA_REPETITIVO:2")["situacao_convertida"] == "afetado"
@@ -245,8 +242,8 @@ def test_temas_paginacao_tese_questao_e_segunda_coleta(ambiente: Ambiente) -> No
 def test_temas_questao_passa_a_tese(ambiente: Ambiente) -> None:
     conexao, pasta, site, cliente = ambiente
     temas.coletar(conexao, pasta, cliente, HOJE)
-    url = temas.url_da_pagina(0)
-    site.trocar(url, '<td class="tg-yw4l" colspan="6"></td>', '<td colspan="6">Tese nova.</td>')
+    url = temas.url_da_pagina(1)
+    site.trocar(url, temas.SEM_TESE, "Tese nova.")
     site.trocar(url, "Em Julgamento", "Julgado")
     segunda = temas.coletar(conexao, pasta, cliente, HOJE)
     assert segunda["contagens"]["versoes_novas"] == 1
@@ -255,12 +252,42 @@ def test_temas_questao_passa_a_tese(ambiente: Ambiente) -> None:
     assert (tipo, texto) == ("TESE", "Tese nova.")
 
 
-def test_temas_tabela_fora_do_padrao_vira_quebra(ambiente: Ambiente) -> None:
+def test_temas_cartao_fora_do_padrao_vira_quebra(ambiente: Ambiente) -> None:
     conexao, pasta, site, cliente = ambiente
-    site.trocar(temas.url_da_pagina(2), "Situação do tema", "Estado")
+    site.trocar(temas.url_da_pagina(2), "Situação: ", "Estado: ")
     resultado = temas.coletar(conexao, pasta, cliente, HOJE)
     assert resultado["contagens"]["itens_com_erro"] == 1
     assert _contar(conexao, "TNU:TEMA_REPETITIVO")["enunciado"] == 2
+
+
+def test_temas_so_o_espaco_mudou_nao_vira_versao(ambiente: Ambiente) -> None:
+    conexao, pasta, site, cliente = ambiente
+    temas.coletar(conexao, pasta, cliente, HOJE)
+    url = temas.url_da_pagina(1)
+    site.trocar(url, "vale.<br>Segundo parágrafo.", "vale. Segundo parágrafo.")
+    segunda = temas.coletar(conexao, pasta, cliente, HOJE)
+    assert segunda["contagens"]["diferencas_so_de_espacos"] == 1
+    assert segunda["contagens"]["versoes_novas"] == 0
+    _, texto, _ = _versao(conexao, pasta, "TNU:TEMA_REPETITIVO:1")
+    assert texto == "A tese inventada um\xa0vale.\nSegundo parágrafo."
+
+
+@pytest.mark.parametrize(
+    ("antes", "depois", "motivo"),
+    [
+        ("<strong>3</strong>", "<strong>4</strong>", "declara 4 temas e mostrou 3"),
+        ("tema-resultado__total", "outra", "sem o total"),
+    ],
+)
+def test_temas_total_diferente_para_sem_gravar(
+    ambiente: Ambiente, antes: str, depois: str, motivo: str
+) -> None:
+    conexao, pasta, site, cliente = ambiente
+    for pagina in (1, 2):
+        site.trocar(temas.url_da_pagina(pagina), antes, depois)
+    with pytest.raises(temas.FonteInvalida, match=motivo):
+        temas.coletar(conexao, pasta, cliente, HOJE)
+    assert _contar(conexao, "TNU:TEMA_REPETITIVO")["enunciado"] == 0
 
 
 def test_desafio_pula_as_fontes(ambiente: Ambiente) -> None:

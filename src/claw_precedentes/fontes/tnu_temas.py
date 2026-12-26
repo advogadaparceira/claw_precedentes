@@ -1,15 +1,21 @@
 """Fonte: temas representativos da TNU pela coleção oficial do CJF (páginas de 40).
 
-Cada tema é uma ``table.auto-table`` com:
+Página nova do CJF (WordPress), lida desde 2026-12-26 (brief 042). Cada tema é um
+``article.tema-card`` com:
 
-- cabeçalho ``th``: "Tema" / número, "Situação do tema" / literal, "Ramo do direito" / ramo;
-- linhas rotuladas (``td.fundo_azul`` + valor): "Questão submetida a julgamento",
+- ``tema-card__numero`` ("Tema 1"), ``tema-card__situacao`` ("Situação: Julgado") e
+  ``tema-card__ramo`` ("Ramo do direito: ...");
+- blocos com ``tema-card__rotulo`` e ``tema-card__texto``: "Questão submetida a julgamento",
   "Tese firmada" e, às vezes, "Entendimento anterior" e "Repetitivo STJ/ Repercussão geral";
-- tabela de processos: uma linha só de rótulos (``fundo_azul``) e as linhas de valores.
+- ``dl.tema-card__dados`` com os dados do processo (``dt`` e ``dd``), uma lista por processo.
 
 Texto (``html_v1`` + pontas): a tese firmada (``TESE``); sem tese, a questão submetida
-(``QUESTAO``). O resto vai para ``campos_fonte_json``. A paginação usa o maior tamanho que a
-própria página oferece (40) e termina na primeira página com menos de 40 temas.
+(``QUESTAO``). O resto vai para ``campos_fonte_json``. A página diz quantos temas existem
+("402 temas encontrados"): a paginação usa o maior tamanho que ela oferece (40) e a coleta para
+sem gravar se o total lido for outro.
+
+A página nova juntou parágrafos que a antiga separava. Texto que só difere do guardado em espaços
+e quebras de linha não vira versão nova: fica o guardado, que tem os parágrafos.
 """
 
 from __future__ import annotations
@@ -17,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
@@ -52,6 +59,8 @@ NOME_LISTA = "coleção de temas representativos da TNU"
 DESCRICAO = "TNU — temas representativos pela coleção oficial do CJF"
 ROTULO_QUESTAO = "Questão submetida a julgamento"
 ROTULO_TESE = "Tese firmada"
+SEM_TESE = "Ainda não há tese firmada."
+"""Aviso que a página põe no lugar da tese; não é tese."""
 
 
 class FonteInvalida(RuntimeError):
@@ -60,7 +69,7 @@ class FonteInvalida(RuntimeError):
 
 @dataclass(frozen=True)
 class Tema:
-    """Tema lido de uma tabela da coleção."""
+    """Tema lido de um cartão da coleção."""
 
     numero: int
     situacao: str
@@ -69,26 +78,34 @@ class Tema:
     processos: tuple[dict[str, str], ...] = field(default=())
 
     @property
+    def tese(self) -> str:
+        """Tese firmada, vazia quando a página só avisa que ainda não há."""
+        tese = self.rotulados.get(ROTULO_TESE, "")
+        return "" if tese == SEM_TESE else tese
+
+    @property
     def tipo_texto(self) -> str:
         """``TESE`` quando há tese firmada; senão ``QUESTAO``."""
-        return "TESE" if self.rotulados.get(ROTULO_TESE) else "QUESTAO"
+        return "TESE" if self.tese else "QUESTAO"
 
     @property
     def texto(self) -> str:
         """Tese firmada ou, sem ela, a questão submetida."""
-        return self.rotulados.get(ROTULO_TESE) or self.rotulados.get(ROTULO_QUESTAO, "")
+        return self.tese or self.rotulados.get(ROTULO_QUESTAO, "")
 
 
 @dataclass
-class _Celula:
+class _Captura:
+    nome: str
     tag: str
-    classes: tuple[str, ...]
     inicio: int
-    html: str = ""
+    profundidade: int = 1
 
 
-class _Tabelas(HTMLParser):
-    """Tabelas ``auto-table``: linhas com as células (tag, classes, HTML interno)."""
+class _Cartoes(HTMLParser):
+    """Cartões ``tema-card``, em pares (parte, HTML interno), e o total declarado."""
+
+    _PARTES = ("numero", "situacao", "ramo", "rotulo", "texto")
 
     def __init__(self, fonte: str) -> None:
         super().__init__(convert_charrefs=True)
@@ -97,111 +114,140 @@ class _Tabelas(HTMLParser):
         for i, c in enumerate(fonte):
             if c == "\n":
                 self._inicios.append(i + 1)
-        self.tabelas: list[list[list[_Celula]]] = []
-        self._dentro = 0
-        self._linha: list[_Celula] | None = None
-        self._celula: _Celula | None = None
+        self.cartoes: list[list[tuple[str, str]]] = []
+        self.total: str | None = None
+        self._no_cartao = False
+        self._captura: _Captura | None = None
 
     def _pos(self) -> int:
         linha, coluna = self.getpos()
         return self._inicios[linha - 1] + coluna
 
+    def _parte(self, tag: str, classes: list[str]) -> str | None:
+        if not self._no_cartao:
+            return "total" if "tema-resultado__total" in classes else None
+        if tag in ("dl", "dt", "dd"):
+            return tag
+        return next((n for n in self._PARTES if f"tema-card__{n}" in classes), None)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "table":
-            classes_tabela = (dict(attrs).get("class") or "").split()
-            if self._dentro:
-                self._dentro += 1
-            elif "auto-table" in classes_tabela:
-                self._dentro = 1
-                self.tabelas.append([])
+        if self._captura is not None:
+            self._captura.profundidade += tag == self._captura.tag
             return
-        if self._dentro != 1:
+        classes = (dict(attrs).get("class") or "").split()
+        if tag == "article" and "tema-card" in classes:
+            self._no_cartao = True
+            self.cartoes.append([])
             return
-        if tag == "tr":
-            self._linha = []
-        elif tag in ("td", "th") and self._linha is not None and self._celula is None:
-            classes = tuple((dict(attrs).get("class") or "").split())
+        parte = self._parte(tag, classes)
+        if parte == "dl":
+            self.cartoes[-1].append(("dl", ""))
+        elif parte is not None:
             inicio = self._pos() + len(self.get_starttag_text() or "")
-            self._celula = _Celula(tag, classes, inicio)
+            self._captura = _Captura(parte, tag, inicio)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "table" and self._dentro:
-            self._dentro -= 1
+        captura = self._captura
+        if captura is None:
+            if tag == "article":
+                self._no_cartao = False
             return
-        if self._dentro != 1:
+        captura.profundidade -= tag == captura.tag
+        if captura.profundidade:
             return
-        if tag in ("td", "th") and self._celula is not None and self._celula.tag == tag:
-            self._celula.html = self._fonte[self._celula.inicio : self._pos()]
-            if self._linha is not None:
-                self._linha.append(self._celula)
-            self._celula = None
-        elif tag == "tr" and self._linha is not None:
-            self.tabelas[-1].append(self._linha)
-            self._linha = None
+        html = self._fonte[captura.inicio : self._pos()]
+        self._captura = None
+        if captura.nome == "total":
+            self.total = html
+        else:
+            self.cartoes[-1].append((captura.nome, html))
 
 
 def _texto(fragmento: str) -> str:
     return aparar_pontas(texto_html_v1(fragmento))
 
 
-def _tema(linhas: list[list[_Celula]]) -> Tema:
-    if not linhas or len(linhas[0]) < 6 or any(c.tag != "th" for c in linhas[0]):
-        raise ValueError("tabela sem o cabeçalho Tema / Situação / Ramo")
-    cabecalho = [_texto(c.html) for c in linhas[0]]
-    if cabecalho[0] != "Tema" or cabecalho[2] != "Situação do tema":
-        raise ValueError(f"cabeçalho fora do padrão: {cabecalho[:3]}")
-    if not cabecalho[1].isdigit():
-        raise ValueError(f"número de tema não numérico: {cabecalho[1]!r}")
+def _sem_rotulo(texto: str, rotulo: str) -> str:
+    """Valor depois do rótulo que a página só mostra a leitores de tela ("Situação: ")."""
+    if not texto.startswith(rotulo):
+        raise ValueError(f"campo sem o rótulo {rotulo!r}: {texto!r}")
+    return aparar_pontas(texto.removeprefix(rotulo))
+
+
+def _tema(partes: list[tuple[str, str]]) -> Tema:
+    unicos: dict[str, str] = {}
     rotulados: dict[str, str] = {}
     processos: list[dict[str, str]] = []
-    colunas: list[str] | None = None
-    for linha in linhas[1:]:
-        if all("fundo_azul" in c.classes for c in linha) and len(linha) > 2:
-            colunas = [_texto(c.html) for c in linha]
-            continue
-        if len(linha) == 2 and "fundo_azul" in linha[0].classes:
-            rotulo = _texto(linha[0].html)
-            if rotulo in rotulados:
+    rotulo: str | None = None
+    for nome, html in partes:
+        valor = _texto(html)
+        if nome in ("numero", "situacao", "ramo"):
+            if nome in unicos:
+                raise ValueError(f"{nome} repetido no cartão")
+            unicos[nome] = valor
+        elif nome == "dl":
+            processos.append({})
+        elif nome in ("rotulo", "dt"):
+            if rotulo is not None:
+                raise ValueError(f"rótulo sem valor: {rotulo!r}")
+            rotulo = valor
+        else:
+            destino = rotulados if nome == "texto" else processos[-1] if processos else None
+            if rotulo is None or destino is None:
+                raise ValueError(f"valor sem rótulo: {valor[:80]!r}")
+            if rotulo in destino:
                 raise ValueError(f"rótulo repetido: {rotulo!r}")
-            rotulados[rotulo] = _texto(linha[1].html)
-            continue
-        if colunas is not None and len(linha) == len(colunas):
-            processos.append({c: _texto(v.html) for c, v in zip(colunas, linha, strict=True)})
-            continue
-        raise ValueError(f"linha fora do padrão com {len(linha)} células")
+            destino[rotulo] = valor
+            rotulo = None
+    if rotulo is not None:
+        raise ValueError(f"rótulo sem valor: {rotulo!r}")
+    numero = re.fullmatch(r"Tema\s+(\d+)", unicos.get("numero", ""))
+    if numero is None:
+        raise ValueError(f"número de tema fora do padrão: {unicos.get('numero')!r}")
     if ROTULO_QUESTAO not in rotulados:
         raise ValueError("tema sem 'Questão submetida a julgamento'")
-    return Tema(int(cabecalho[1]), cabecalho[3], cabecalho[5], rotulados, tuple(processos))
+    return Tema(
+        int(numero.group(1)),
+        _sem_rotulo(unicos.get("situacao", ""), "Situação:"),
+        _sem_rotulo(unicos["ramo"], "Ramo do direito:") if "ramo" in unicos else "",
+        rotulados,
+        tuple(processos),
+    )
 
 
 @dataclass(frozen=True)
 class LeituraPagina:
-    """Temas lidos e tabelas rejeitadas (posição na página, motivo, conteúdo)."""
+    """Temas lidos, cartões rejeitados (posição, motivo, conteúdo) e o total declarado."""
 
     temas: list[Tema]
     rejeitadas: list[tuple[int, str, str]]
-    tabelas: int
+    cartoes: int
+    total: int
 
 
 def ler_pagina(html: str) -> LeituraPagina:
-    """Lê as tabelas de tema de uma página da coleção."""
-    leitor = _Tabelas(html)
+    """Lê os cartões de tema de uma página da coleção; sem o total declarado, ``FonteInvalida``."""
+    leitor = _Cartoes(html)
     leitor.feed(html)
     leitor.close()
+    declarado = re.match(r"([\d.]+)\s+temas? encontrados?", _texto(leitor.total or ""))
+    if declarado is None:
+        raise FonteInvalida("coleção sem o total de temas encontrados")
     temas: list[Tema] = []
     rejeitadas: list[tuple[int, str, str]] = []
-    for posicao, linhas in enumerate(leitor.tabelas, start=1):
+    for posicao, partes in enumerate(leitor.cartoes, start=1):
         try:
-            temas.append(_tema(linhas))
+            temas.append(_tema(partes))
         except ValueError as erro:
-            conteudo = "\n".join(_texto(c.html) for linha in linhas for c in linha)
+            conteudo = "\n".join(_texto(html_parte) for _, html_parte in partes)
             rejeitadas.append((posicao, str(erro), conteudo))
-    return LeituraPagina(temas, rejeitadas, len(leitor.tabelas))
+    total = int(declarado.group(1).replace(".", ""))
+    return LeituraPagina(temas, rejeitadas, len(leitor.cartoes), total)
 
 
-def url_da_pagina(inicio: int) -> str:
-    """Endereço de uma página da coleção (``TAMANHO_PAGINA`` temas a partir de ``inicio``)."""
-    return f"{URL_COLECAO}?b_size:int={TAMANHO_PAGINA}&b_start:int={inicio}"
+def url_da_pagina(pagina: int) -> str:
+    """Endereço de uma página da coleção (a primeira é 1), com ``TAMANHO_PAGINA`` temas."""
+    return f"{URL_COLECAO}?pag={pagina}&order=asc&per_page={TAMANHO_PAGINA}"
 
 
 def _obter(cliente: ClienteHttp, url: str) -> httpx.Response:
@@ -212,7 +258,7 @@ def _obter(cliente: ClienteHttp, url: str) -> httpx.Response:
 
 
 def _registrar_fonte(conexao: sqlite3.Connection) -> None:
-    enderecos = json.dumps({"colecao": URL_COLECAO, "pagina": url_da_pagina(0)})
+    enderecos = json.dumps({"colecao": URL_COLECAO, "pagina": url_da_pagina(1)})
     vigente = mais_recente(conexao, "fonte", "fonte_id", FONTE_ID)
     if vigente is not None and vigente["enderecos_json"] == enderecos:
         return
@@ -254,16 +300,40 @@ def _campos(tema: Tema, url: str) -> dict[str, Any]:
     }
 
 
+def _sem_espacos(texto: str) -> str:
+    return re.sub(r"\s+", " ", texto).strip()
+
+
+def _so_mudou_o_espaco(
+    conexao: sqlite3.Connection, pasta_dados: Path, external_id: str, texto: str
+) -> str | None:
+    """Texto já guardado, se o novo só difere dele em espaços e quebras de linha."""
+    linha = conexao.execute(
+        "SELECT caminho_txt FROM versao_enunciado WHERE external_id = ? ORDER BY id DESC LIMIT 1",
+        (external_id,),
+    ).fetchone()
+    if linha is None:
+        return None
+    guardado = (pasta_dados / str(linha[0])).read_bytes().decode("utf-8")
+    iguais = guardado != texto and _sem_espacos(guardado) == _sem_espacos(texto)
+    return guardado if iguais else None
+
+
 def _paginas(
     cliente: ClienteHttp,
 ) -> list[tuple[str, httpx.Response, LeituraPagina]]:
+    """Todas as páginas; ``FonteInvalida`` se o total lido não for o que a coleção declara."""
     paginas: list[tuple[str, httpx.Response, LeituraPagina]] = []
-    for indice in range(MAX_PAGINAS):
-        url = url_da_pagina(indice * TAMANHO_PAGINA)
+    lidos = 0
+    for indice in range(1, MAX_PAGINAS + 1):
+        url = url_da_pagina(indice)
         resposta = _obter(cliente, url)
         leitura = ler_pagina(resposta.text)
         paginas.append((url, resposta, leitura))
-        if leitura.tabelas < TAMANHO_PAGINA:
+        lidos += leitura.cartoes
+        if leitura.cartoes < TAMANHO_PAGINA or lidos >= leitura.total:
+            if lidos != leitura.total or not lidos:
+                raise FonteInvalida(f"a coleção declara {leitura.total} temas e mostrou {lidos}")
             return paginas
     raise FonteInvalida(f"mais de {MAX_PAGINAS} páginas de {TAMANHO_PAGINA} temas")
 
@@ -281,8 +351,6 @@ def coletar(
     vistos: dict[int, Tema] = {}
     try:
         paginas = _paginas(cliente)
-        if not any(leitura.tabelas for _, _, leitura in paginas):
-            raise FonteInvalida("coleção sem nenhuma tabela de tema")
         registro.conferir_estrutura(
             conexao,
             FONTE_ID,
@@ -293,7 +361,7 @@ def coletar(
                 for t in leitura.temas
                 for r in t.rotulados
             },
-            sum(leitura.tabelas for _, _, leitura in paginas),
+            sum(leitura.cartoes for _, _, leitura in paginas),
         )
         for indice_pagina, (url, resposta, leitura) in enumerate(paginas):
             captura = guardar(conexao, pasta_dados, FONTE_ID, url, resposta, exec_id)
@@ -338,11 +406,13 @@ def coletar(
                     external_id, TRIBUNAL, ESPECIE, None, str(tema.numero), FONTE_ID
                 )
                 if tema.texto:
+                    guardado = _so_mudou_o_espaco(conexao, pasta_dados, external_id, tema.texto)
+                    contagens["diferencas_so_de_espacos"] += guardado is not None
                     resultado = registro.registrar_versao(
                         conexao,
                         pasta_dados,
                         enunciado,
-                        tema.texto,
+                        guardado or tema.texto,
                         tema.tipo_texto,
                         _campos(tema, url),
                         captura.id,
@@ -386,10 +456,11 @@ def coletar(
 
 def inspecionar(cliente: ClienteHttp) -> dict[str, Any]:
     """Lê só a primeira página e mostra estrutura e três temas, sem gravar no banco."""
-    leitura = ler_pagina(_obter(cliente, url_da_pagina(0)).text)
+    leitura = ler_pagina(_obter(cliente, url_da_pagina(1)).text)
     return {
-        "url": url_da_pagina(0),
-        "tabelas": leitura.tabelas,
+        "url": url_da_pagina(1),
+        "total_declarado": leitura.total,
+        "cartoes": leitura.cartoes,
         "temas": len(leitura.temas),
         "rejeitadas": [(p, m) for p, m, _ in leitura.rejeitadas],
         "situacoes": dict(Counter(t.situacao for t in leitura.temas)),
