@@ -41,7 +41,18 @@ def test_intervalo_por_dominio_do_exemplo() -> None:
     with (raiz / "config" / "config_exemplo.toml").open("rb") as f:
         config = validar(tomllib.load(f), raiz)
     assert config.intervalo_de("www.tst.jus.br") == (10.0, 15.0)
-    assert config.intervalo_de("portal.stf.jus.br") == (2.0, 5.0)
+    assert config.intervalo_de("www.tjsp.jus.br") == (2.0, 5.0)
+
+
+def test_intervalo_do_stf_so_aumenta() -> None:
+    dominio = "portal.stf.jus.br"
+    assert validar({"contato_robo": "x"}).intervalo_de(dominio) == (10.0, 15.0)
+    for configurado, esperado in (((2, 5), (10.0, 15.0)), ((20, 30), (20.0, 30.0))):
+        tabela = {dominio: {"intervalo_min_s": configurado[0], "intervalo_max_s": configurado[1]}}
+        config = validar({"contato_robo": "x", "intervalo_por_dominio": tabela})
+        assert config.intervalo_de(dominio) == esperado
+    geral = {"contato_robo": "x", "intervalo_min_s": 12, "intervalo_max_s": 40}
+    assert validar(geral).intervalo_de(dominio) == (12.0, 40.0)
 
 
 @pytest.mark.parametrize(

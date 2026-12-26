@@ -11,8 +11,9 @@ import logging
 import random
 import ssl
 import time
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -27,6 +28,8 @@ log = logging.getLogger(__name__)
 ESPERAS_S = (1.0, 2.0, 4.0)
 MAX_REDIRECIONAMENTOS = 5
 _REDIRECIONAMENTOS = frozenset({301, 302, 303, 307, 308})
+TETO_POR_RODADA: dict[str, int] = {"portal.stf.jus.br": 200}
+"""Máximo de acessos por domínio numa rodada, com o ``robots.txt`` e as novas tentativas."""
 
 
 def contexto_tls() -> ssl.SSLContext:
@@ -59,12 +62,27 @@ class FalhaDeAcesso(RuntimeError):
     """O endereço não respondeu depois de todas as tentativas."""
 
 
+class TetoDeAcessos(FalhaDeAcesso):
+    """A rodada chegou ao máximo de acessos ao domínio; o endereço não foi pedido."""
+
+
+@dataclass
+class Rodada:
+    """O que os clientes de uma mesma rodada dividem: ``robots.txt``, intervalo e teto."""
+
+    tetos: dict[str, int] = field(default_factory=lambda: dict(TETO_POR_RODADA))
+    acessos: Counter[str] = field(default_factory=Counter)
+    robots: dict[str, RobotFileParser] = field(default_factory=dict)
+    bloqueios: dict[str, str] = field(default_factory=dict)
+    ultimo_acesso: dict[str, float] = field(default_factory=dict)
+
+
 def identificacao(config: Config) -> str:
     return f"claw_precedentes/{__version__} (+{config.contato_robo})"
 
 
 class ClienteHttp:
-    """Uma conexão por domínio; robots.txt lido uma vez por execução."""
+    """Uma conexão por domínio; robots.txt lido uma vez por rodada."""
 
     def __init__(
         self,
@@ -80,9 +98,8 @@ class ClienteHttp:
         self._relogio = relogio
         self._aleatorio = aleatorio or random.Random()
         self._clientes: dict[str, httpx.Client] = {}
-        self._robots: dict[str, RobotFileParser] = {}
-        self._bloqueios: dict[str, str] = {}
-        self._ultimo_acesso: dict[str, float] = {}
+        self.rodada = Rodada()
+        """Só deste cliente; para dividir com outros, atribua a mesma ``Rodada``."""
         self.agente = identificacao(config)
 
     def __enter__(self) -> ClienteHttp:
@@ -109,7 +126,7 @@ class ClienteHttp:
         return self._clientes[dominio]
 
     def _esperar_vez(self, dominio: str) -> None:
-        ultimo = self._ultimo_acesso.get(dominio)
+        ultimo = self.rodada.ultimo_acesso.get(dominio)
         if ultimo is not None:
             intervalo = max(
                 self._aleatorio.uniform(*self._config.intervalo_de(dominio.lower())),
@@ -118,10 +135,10 @@ class ClienteHttp:
             falta = intervalo - (self._relogio() - ultimo)
             if falta > 0:
                 self._dormir(falta)
-        self._ultimo_acesso[dominio] = self._relogio()
+        self.rodada.ultimo_acesso[dominio] = self._relogio()
 
     def _crawl_delay(self, dominio: str) -> float:
-        robots = self._robots.get(dominio)
+        robots = self.rodada.robots.get(dominio)
         if robots is None:
             return 0.0
         atraso = robots.crawl_delay(self.agente)
@@ -135,7 +152,11 @@ class ClienteHttp:
         tentativas = max(1, self._config.tentativas)
         ultimo_erro = ""
         for n in range(tentativas):
+            teto = self.rodada.tetos.get(dominio.lower())
+            if teto is not None and self.rodada.acessos[dominio.lower()] >= teto:
+                raise TetoDeAcessos(f"{url}: a rodada já fez {teto} acessos a {dominio}")
             self._esperar_vez(dominio)
+            self.rodada.acessos[dominio.lower()] += 1
             espera = ESPERAS_S[min(n, len(ESPERAS_S) - 1)]
             cliente = self._cliente(dominio)
             cliente.cookies.clear()  # nenhum cookie é reenviado ao site
@@ -161,7 +182,7 @@ class ClienteHttp:
     def _robots_do(self, url: str) -> RobotFileParser:
         partes = urlsplit(url)
         dominio = partes.netloc
-        if dominio not in self._robots:
+        if dominio not in self.rodada.robots:
             robots = RobotFileParser()
             endereco = f"{partes.scheme}://{dominio}/robots.txt"
             try:
@@ -172,12 +193,14 @@ class ClienteHttp:
                         break
                     endereco = destino
                     resposta = self._tentar(endereco)
+            except TetoDeAcessos:
+                raise
             except FalhaDeAcesso:
                 robots.parse([])
             else:
                 if _e_desafio(resposta):
                     robots.parse(["User-agent: *", "Disallow: /"])
-                    self._bloqueios[dominio] = (
+                    self.rodada.bloqueios[dominio] = (
                         f"{endereco} (HTTP {resposta.status_code}, desafio anti-robô no robots.txt)"
                     )
                 elif resposta.status_code in (401, 403):
@@ -186,8 +209,8 @@ class ClienteHttp:
                     robots.parse([])
                 else:
                     robots.parse(resposta.text.removeprefix("\ufeff").splitlines())
-            self._robots[dominio] = robots
-        return self._robots[dominio]
+            self.rodada.robots[dominio] = robots
+        return self.rodada.robots[dominio]
 
     def obter(self, url: str) -> httpx.Response:
         """GET educado. Levanta ``AcessoProibido`` ou ``FalhaDeAcesso``."""
@@ -204,7 +227,7 @@ class ClienteHttp:
     def _pedir(self, url: str, dados: Corpo | None) -> httpx.Response:
         for _ in range(MAX_REDIRECIONAMENTOS + 1):
             robots = self._robots_do(url)
-            bloqueio = self._bloqueios.get(urlsplit(url).netloc)
+            bloqueio = self.rodada.bloqueios.get(urlsplit(url).netloc)
             if bloqueio is not None:
                 raise AcessoBloqueado(bloqueio)
             if not robots.can_fetch(self.agente, url):

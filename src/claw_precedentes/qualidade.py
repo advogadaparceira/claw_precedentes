@@ -21,8 +21,10 @@ from typing import Any
 from claw_precedentes import classificacao
 from claw_precedentes.coleta.captura import falha_guardada
 from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
+from claw_precedentes.fontes.stf_paginas_sumulas import FONTES_EM_RODIZIO
 
 DIAS_SEM_COLETA = 14
+DIAS_SEM_RELEITURA = 180
 MINIMO_DO_TRIBUNAL = 200
 AREA_RARA = 0.01
 MAX_SUSPEITOS = 20
@@ -88,6 +90,28 @@ def _fontes(
         if dias is None or dias > DIAS_SEM_COLETA:
             paradas.append(ficha)
     return com_falha, paradas
+
+
+def _rodizio(
+    conexao: sqlite3.Connection, fontes: Sequence[str], agora: datetime
+) -> list[dict[str, Any]]:
+    """Data da leitura mais antiga das fontes que leem as páginas em rodízio (brief 043).
+
+    Coleta sem essa data é anterior ao rodízio e leu tudo: vale o começo dela.
+    """
+    casos = []
+    for fonte_id in FONTES_EM_RODIZIO:
+        linha = conexao.execute(
+            "SELECT json_extract(f.contagens_json, '$.leitura_mais_antiga'), i.criado_em"
+            " FROM execucao_evento f JOIN execucao_evento i ON i.execucao_id = f.execucao_id"
+            " AND i.fase = 'INICIADA' WHERE f.fonte_id = ? AND f.modulo = 'coleta'"
+            " AND f.fase = 'CONCLUIDA' ORDER BY f.id DESC LIMIT 1",
+            (fonte_id,),
+        ).fetchone()
+        if fonte_id in fontes and linha is not None:
+            data = str(linha[0] or linha[1])
+            casos.append({"fonte_id": fonte_id, "desde": data, "dias": _dias(data, agora)})
+    return casos
 
 
 def _sem_fim(conexao: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -206,6 +230,9 @@ def _pontos(dados: dict[str, Any], anterior: dict[str, Any] | None) -> list[str]
     if n := len(dados["fontes_paradas"]):
         fontes = _plural(n, "fonte", "fontes")
         pontos.append(f"{fontes} sem coleta há mais de {DIAS_SEM_COLETA} dias")
+    if n := sum(f["dias"] > DIAS_SEM_RELEITURA for f in dados["rodizio"]):
+        fontes = _plural(n, "fonte", "fontes")
+        pontos.append(f"{fontes} com página sem releitura há mais de {DIAS_SEM_RELEITURA} dias")
     if n := len(dados["sem_origem"]):
         pontos.append(_plural(n, "registro sem origem completa", "registros sem origem completa"))
     ia = dados["classificacao"]
@@ -259,6 +286,7 @@ def medir(
         "diferencas": diferencas if anterior else {},
         "fontes_com_falha": com_falha,
         "fontes_paradas": paradas,
+        "rodizio": _rodizio(conexao, fontes, agora),
         "sem_origem": [
             linha["external_id"]
             for linha in linhas_canonicas(conexao, pasta_dados)
@@ -323,6 +351,9 @@ def texto(dados: dict[str, Any]) -> str:
     linhas.append(
         f"- **Sem coleta há mais de {DIAS_SEM_COLETA} dias:** {_alguns(paradas) or 'nenhuma'}"
     )
+    if dados["rodizio"]:
+        leituras = [f"{f['fonte_id']} em {_data(f['desde'])}" for f in dados["rodizio"]]
+        linhas.append(f"- **Leitura mais antiga das fontes em rodízio:** {_alguns(leituras)}")
     linhas.append(f"- **Sem origem completa:** {_alguns(dados['sem_origem']) or 'nenhum'}")
     sem_fim = [f"{e['fonte_id']} em {_data(e['inicio'])}" for e in dados["execucoes_sem_fim"]]
     linhas.append(f"- **Execuções interrompidas, sem registro de fim:** {_alguns(sem_fim) or '0'}")

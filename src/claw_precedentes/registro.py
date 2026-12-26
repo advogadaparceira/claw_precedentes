@@ -242,7 +242,7 @@ def registrar_sem_texto(
     situacao: str | None = None,
 ) -> ResultadoRegistro:
     """Enunciado que a fonte mostra sem texto: ``COLETA`` com ``sem_texto``, sem versão."""
-    _anotar_presenca(execucao_id, enunciado.external_id)
+    anotar_presenca(execucao_id, enunciado.external_id)
     resultado = ResultadoRegistro()
     ext = enunciado.external_id
     if mais_recente(conexao, "enunciado", "external_id", ext) is None:
@@ -307,7 +307,7 @@ def registrar_versao(
     situacao: str | None = None,
 ) -> ResultadoRegistro:
     """Registra o texto e a situação de um enunciado, sem nunca sobrescrever."""
-    _anotar_presenca(execucao_id, enunciado.external_id)
+    anotar_presenca(execucao_id, enunciado.external_id)
     resultado = ResultadoRegistro()
     sha = impressao(padronizar(texto))
     ext = enunciado.external_id
@@ -447,7 +447,8 @@ class ColetaSuspensa(RuntimeError):
     """A estrutura da fonte mudou e os itens caíram mais que o limite: nada é gravado."""
 
 
-def _anotar_presenca(execucao_id: str, external_id: str) -> None:
+def anotar_presenca(execucao_id: str, external_id: str) -> None:
+    """O enunciado continua na fonte: lido agora ou, no rodízio, só visto na lista."""
     _MEMORIA.setdefault(execucao_id, {}).setdefault("presentes", set()).add(external_id)
 
 

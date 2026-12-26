@@ -13,10 +13,18 @@ from claw_precedentes import __version__, execucao, registro
 from claw_precedentes.banco.conexao import abrir, abrir_para_migracao
 from claw_precedentes.banco.migracoes import aplicar
 from claw_precedentes.coleta.captura import cliente_da_fonte
-from claw_precedentes.coleta.http import AcessoBloqueado, AcessoProibido, FalhaDeAcesso
+from claw_precedentes.coleta.http import (
+    AcessoBloqueado,
+    AcessoProibido,
+    ClienteHttp,
+    FalhaDeAcesso,
+    Rodada,
+    TetoDeAcessos,
+)
 from claw_precedentes.config import Config, carregar_config
 from claw_precedentes.fontes import (
     pangea,
+    stf_paginas_sumulas,
     stf_repercussao_geral,
     stf_sumulas,
     stf_sumulas_vinculantes,
@@ -110,6 +118,8 @@ def mensagem_de_acesso(erro: AcessoProibido | FalhaDeAcesso, tribunal: str = "ST
         return f"{tribunal} pulado: o site bloqueia acesso automático em {erro}"
     if isinstance(erro, AcessoProibido):
         return f"{tribunal} pulado: o robots.txt do site proíbe o endereço {erro}"
+    if isinstance(erro, TetoDeAcessos):
+        return f"{tribunal} pulado: teto de acessos da rodada ({erro})"
     return f"{tribunal} pulado: o site não respondeu como esperado ({erro})"
 
 
@@ -254,6 +264,14 @@ FONTES_STF: dict[str, Any] = {
     trt15_sumulas.FONTE_ID: trt15_sumulas,
     trt6_teses.FONTE_ID: trt6_teses,
 }
+SITE_DO_STF = (
+    stf_repercussao_geral.FONTE_ID,
+    stf_sumulas_vinculantes.FONTE_ID,
+    stf_temas_sem_tese.FONTE_ID,
+    stf_sumulas.FONTE_ID,
+)
+_rodada_do_stf: Rodada | None = None
+"""Dividida pelas fontes do STF em ``coletar todas``: um ``robots.txt`` e um teto só."""
 CONTAGENS_STF = (
     "enunciados_novos",
     "versoes_novas",
@@ -277,11 +295,23 @@ def _coletar_stf(args: argparse.Namespace) -> int:
         return SAIDA_FONTE_PULADA
 
 
+def _entrar_na_rodada(cliente: ClienteHttp, fonte_id: str, completo: bool) -> None:
+    if fonte_id not in SITE_DO_STF:
+        return
+    if completo:
+        cliente.rodada = Rodada(tetos={})
+    elif _rodada_do_stf is not None:
+        cliente.rodada = _rodada_do_stf
+
+
 def _executar_coleta_stf(args: argparse.Namespace) -> int:
     fonte = FONTES_STF[args.fonte]
+    completo = bool(getattr(args, "completo", False))
+    opcoes: dict[str, Any] = {"completo": True} if completo else {}
     config = carregar_config()
     configurar_log(config)
     with cliente_da_fonte(config, args.fonte) as cliente:
+        _entrar_na_rodada(cliente, args.fonte, completo)
         if args.inspecionar:
             relatorio = fonte.inspecionar(cliente)
             print(json.dumps(relatorio, ensure_ascii=False, indent=2))
@@ -289,7 +319,9 @@ def _executar_coleta_stf(args: argparse.Namespace) -> int:
         _preparar_banco(config)
         conexao = abrir(config.pasta_dados / NOME_BANCO)
         try:
-            resultado: dict[str, Any] = fonte.coletar(conexao, config.pasta_dados, cliente)
+            resultado: dict[str, Any] = fonte.coletar(
+                conexao, config.pasta_dados, cliente, **opcoes
+            )
         finally:
             conexao.close()
     pasta = config.pasta_dados / "relatorios"
@@ -309,6 +341,10 @@ def _executar_coleta_stf(args: argparse.Namespace) -> int:
         )
     if "itens_na_lista" in contagens:
         print(f"itens_na_lista: {contagens['itens_na_lista']}")
+    if resultado.get("leitura_mais_antiga"):
+        print(f"leitura_mais_antiga: {resultado['leitura_mais_antiga']}")
+    if contagens.get("parou_no_teto"):
+        print("parou no teto de acessos da rodada; o resto fica para a próxima")
     print(f"maior_numero: {resultado['maior_numero']}")
     for chave in CONTAGENS_STF:
         print(f"{chave}: {contagens.get(chave, 0)}")
@@ -739,10 +775,10 @@ def _restaurar_copia(args: argparse.Namespace) -> int:
 
 
 ORDEM_TODAS: tuple[str, ...] = (
-    "stf-sumulas-vinculantes",
-    "stf-sumulas",
     "stf-repercussao-geral",
+    "stf-sumulas-vinculantes",
     "stf-temas-sem-tese",
+    "stf-sumulas",
     "stj-precedentes-qualificados",
     "stj-sumulas-pdf",
     "tst-sumulas",
@@ -873,8 +909,10 @@ def _coletar_todas(args: argparse.Namespace) -> int:
     import time
     from datetime import UTC, datetime
 
+    global _rodada_do_stf
     config = carregar_config()
     configurar_log(config)
+    _rodada_do_stf = Rodada()
     inicio = time.monotonic()
     inicio_utc = datetime.now(UTC)
     resultados: list[dict[str, Any]] = []
@@ -893,7 +931,10 @@ def _coletar_todas(args: argparse.Namespace) -> int:
                 "erro": erro,
             }
         )
+    acessos_stf = sum(_rodada_do_stf.acessos.values())
+    _rodada_do_stf = None
     resumo = {
+        "acessos_ao_stf": acessos_stf,
         "inicio": inicio_utc.isoformat(timespec="seconds"),
         "fim": datetime.now(UTC).isoformat(timespec="seconds"),
         "segundos_total": round(time.monotonic() - inicio, 1),
@@ -1065,6 +1106,12 @@ def montar_parser() -> argparse.ArgumentParser:
             action="store_true",
             help="só lê a fonte e mostra estrutura, totais e exemplos, sem gravar no banco",
         )
+        if fonte_id in stf_paginas_sumulas.FONTES_EM_RODIZIO:
+            p_stf.add_argument(
+                "--completo",
+                action="store_true",
+                help="lê todas as páginas, sem teto; só para uso manual, nunca na rodada",
+            )
         p_stf.set_defaults(funcao=_coletar_stf)
     return parser
 

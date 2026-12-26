@@ -121,3 +121,17 @@ def test_item_cancelado_do_tst_e_alterado() -> None:
         assert v.converter_situacao("TST", marca) == "alterado"
         assert v.tem_raiz_de_situacao("TST", marca)
     assert v.converter_situacao("TST", "(cancelada)") == "cancelado"
+
+
+def test_so_dois_temas_julgados_da_tnu_mudam() -> None:
+    assert v.converter_situacao("TNU", "Julgado - Superado pelo Tema 375/TNU") == "superado"
+    assert v.converter_situacao("TNU", "Julgado (Revisado pelo Tema 128)") == "revisado"
+    for literal in (
+        "Julgado",
+        "Julgado - Tese reafirmada no Tema 1007/STJ",
+        "Julgado - TEMA 350/STF",
+        "Julgado (Súmula 77 da TNU)",
+        "Julgado - Superado pelo Tema 999/TNU",
+    ):
+        assert v.converter_situacao("TNU", literal) == "vigente"
+    assert v.converter_situacao("TNU", "Julgado (Representativo Prejudicado)") is None

@@ -4,6 +4,9 @@ A lista (``base=<n>``) dá número, link e marca de situação (``<em>``). O tex
 de cada súmula: primeiro ``div.parCOM`` depois do ``div.titulo``, por ``html_v1``, com corte
 só de espaço, tabulação e quebras nas pontas. Se o fim do texto for idêntico à marca da lista,
 ela sai do texto e vai para ``marca_no_texto``. As demais seções vão para ``campos_fonte_json``.
+
+Com ``grupo`` (brief 043), cada rodada lê a lista, as páginas das súmulas que o banco não tem e as
+do grupo: as lidas há mais tempo. Das outras, só a situação, que vem na própria lista.
 """
 
 from __future__ import annotations
@@ -26,7 +29,12 @@ import httpx
 from claw_precedentes import execucao, registro
 from claw_precedentes.banco.conexao import agora_utc, mais_recente
 from claw_precedentes.coleta.captura import guardar
-from claw_precedentes.coleta.http import AcessoProibido, ClienteHttp, FalhaDeAcesso
+from claw_precedentes.coleta.http import (
+    AcessoProibido,
+    ClienteHttp,
+    FalhaDeAcesso,
+    TetoDeAcessos,
+)
 from claw_precedentes.extracao_html import aparar_pontas, secoes, texto_html_v1
 from claw_precedentes.identificador import formar
 
@@ -39,6 +47,8 @@ SITUACAO_SEM_MARCA = "Em vigor (lista oficial do STF)"
 METODO_TEXTO = "html_v1+pontas"
 CORTE_PONTAS = "espaço, espaço inseparável (U+00A0), tabulação, CR e LF no começo e no fim"
 TEXTO_TIPO = "ENUNCIADO"
+FONTES_EM_RODIZIO = ("stf-temas-sem-tese", "stf-sumulas")
+"""Fontes que leem só uma parte das páginas em cada rodada."""
 
 
 class FonteInvalida(RuntimeError):
@@ -55,6 +65,8 @@ class ConfigSumulasStf:
     rotulo: str
     descricao: str
     nome_lista: str
+    grupo: int | None = None
+    """Páginas já conhecidas relidas por rodada; ``None``: todas."""
 
     @property
     def url_lista(self) -> str:
@@ -222,6 +234,62 @@ def _descrever_erro(erro: Exception) -> str:
     return repr(erro)
 
 
+def ultimas_leituras(
+    conexao: sqlite3.Connection, fonte_id: str, execucao_atual: str | None = None
+) -> dict[str, tuple[int, str]]:
+    """(id, data) da última captura de cada endereço, em coletas concluídas ou na atual."""
+    return {
+        str(url): (int(captura_id), str(data))
+        for url, captura_id, data in conexao.execute(
+            "SELECT url, MAX(id), MAX(criado_em) FROM captura WHERE fonte_id = ? AND ("
+            " execucao_id = ? OR execucao_id IN (SELECT execucao_id FROM execucao_evento"
+            " WHERE fonte_id = ? AND fase = 'CONCLUIDA')) GROUP BY url",
+            (fonte_id, execucao_atual, fonte_id),
+        )
+    }
+
+
+def escolher_rodizio(
+    conhecidos: dict[int, str], leituras: dict[str, tuple[int, str]], grupo: int
+) -> list[int]:
+    """Os ``grupo`` números lidos há mais tempo (nunca lidos primeiro), com o menor primeiro.
+
+    ``conhecidos``: endereço por número. A ordem é a das capturas, que é a das datas.
+    """
+    return sorted(conhecidos, key=lambda n: (leituras.get(conhecidos[n], (0, ""))[0], n))[:grupo]
+
+
+def leitura_mais_antiga(
+    conhecidos: dict[int, str], leituras: dict[str, tuple[int, str]]
+) -> str | None:
+    """Data da leitura mais antiga entre os endereços já lidos."""
+    datas = [leituras[url][1] for url in conhecidos.values() if url in leituras]
+    return min(datas, default=None)
+
+
+def _numeros_no_banco(conexao: sqlite3.Connection, config: ConfigSumulasStf) -> set[int]:
+    return {
+        int(n)
+        for (n,) in conexao.execute(
+            "SELECT DISTINCT numero FROM enunciado WHERE court_name = ? AND especie = ?",
+            (TRIBUNAL, config.especie),
+        )
+    }
+
+
+def _a_ler(
+    conexao: sqlite3.Connection, config: ConfigSumulasStf, unicos: dict[int, ItemLista]
+) -> list[ItemLista]:
+    """Páginas desta rodada: as que o banco não tem e, depois, as do rodízio."""
+    if config.grupo is None:
+        return list(unicos.values())
+    no_banco = _numeros_no_banco(conexao, config)
+    novos = [n for n in unicos if n not in no_banco]
+    conhecidos = {n: item.url for n, item in unicos.items() if n in no_banco}
+    leituras = ultimas_leituras(conexao, config.fonte_id)
+    return [unicos[n] for n in novos + escolher_rodizio(conhecidos, leituras, config.grupo)]
+
+
 def _campos(item: ItemLista, pagina: PaginaSumula) -> dict[str, Any]:
     return {
         "rotulo_lista": item.rotulo,
@@ -242,7 +310,7 @@ def coletar(
     config: ConfigSumulasStf,
     hoje: date | None = None,
 ) -> dict[str, Any]:
-    """Coleta a lista e todas as páginas; diverge a contagem → para antes de gravar."""
+    """Coleta a lista e as páginas da rodada; página que não confere → para antes de gravar."""
     _registrar_fonte(conexao, config)
     conexao.commit()
     exec_id = execucao.iniciar(conexao, MODULO, config.fonte_id)
@@ -271,17 +339,29 @@ def coletar(
                 unicos[item.numero] = item
         lidas: list[tuple[ItemLista, PaginaSumula, int]] = []
         falhas: list[str] = []
-        for item in unicos.values():
-            pagina_http = _obter(cliente, item.url)
+        a_ler = _a_ler(conexao, config, unicos)
+        parou: int | None = None
+        for item in a_ler:
+            try:
+                pagina_http = _obter(cliente, item.url)
+            except TetoDeAcessos as erro:
+                parou = item.numero
+                log.warning("%s: parou antes da súmula %d: %s", config.fonte_id, parou, erro)
+                break
             captura = guardar(conexao, pasta_dados, config.fonte_id, item.url, pagina_http, exec_id)
             conexao.commit()
             try:
                 lidas.append((item, ler_pagina(pagina_http.text, item, config), captura.id))
             except ValueError as erro:
                 falhas.append(f"{item.numero}: {erro}")
-        if falhas or len(lidas) != len(unicos):
+        if falhas:
             raise FonteInvalida(
-                f"{len(lidas)} páginas lidas de {len(unicos)} itens da lista; falhas: {falhas}"
+                f"{len(lidas)} páginas lidas de {len(a_ler)} pedidas; falhas: {falhas}"
+            )
+        if parou is not None:
+            contagens["parou_no_teto"] = 1
+            execucao.ponto(
+                conexao, exec_id, MODULO, config.fonte_id, dict(contagens), f"súmula {parou}"
             )
         for item, pagina, captura_id in lidas:
             situacao = situacao_de(item)
@@ -315,6 +395,30 @@ def coletar(
             contagens["enunciados_novos"] += int(resultado.novo_enunciado)
             contagens["versoes_novas"] += int(resultado.nova_versao)
             contagens["mudancas_situacao"] += int(resultado.mudanca_situacao)
+        numeros_lidos = {item.numero for item, _, _ in lidas}
+        no_banco = _numeros_no_banco(conexao, config)
+        for item in unicos.values():
+            if item.numero in numeros_lidos or item.numero not in no_banco:
+                continue
+            situacao = situacao_de(item)
+            situacoes[situacao] += 1
+            external_id = formar(TRIBUNAL, config.especie, str(item.numero))
+            so_na_lista = registro.registrar_sem_texto(
+                conexao,
+                registro.Enunciado(
+                    external_id,
+                    TRIBUNAL,
+                    config.especie,
+                    None,
+                    external_id.rsplit(":", 1)[1],
+                    config.fonte_id,
+                ),
+                captura_lista.id,
+                exec_id,
+                situacao=situacao,
+            )
+            contagens["so_na_lista"] += 1
+            contagens["mudancas_situacao"] += int(so_na_lista.mudanca_situacao)
         for item in repetidos:
             contagens["itens_com_erro"] += 1
             if registro.registrar_rejeicao(
@@ -345,18 +449,24 @@ def coletar(
         contagens["saltos_novos"] = len(saltos)
         contagens["itens_na_lista"] = len(itens)
         contagens["sumulas_lidas"] = len(lidas)
+        extras: dict[str, Any] = {}
+        if config.grupo is not None:
+            enderecos = {n: item.url for n, item in unicos.items() if n in no_banco}
+            leituras = ultimas_leituras(conexao, config.fonte_id, exec_id)
+            extras["leitura_mais_antiga"] = leitura_mais_antiga(enderecos, leituras)
         conexao.commit()
     except Exception as erro:
         execucao.falhar(
             conexao, exec_id, MODULO, config.fonte_id, dict(contagens), _descrever_erro(erro)
         )
         raise
-    execucao.concluir(conexao, exec_id, MODULO, config.fonte_id, dict(contagens))
+    execucao.concluir(conexao, exec_id, MODULO, config.fonte_id, {**contagens, **extras})
     return {
         "execucao_id": exec_id,
         "url": config.url_lista,
         "maior_numero": max(unicos) if unicos else None,
         "contagens": dict(contagens),
+        **extras,
         "situacao": dict(situacoes),
         "marcas_no_texto": [i.numero for i, p, _ in lidas if p.marca_no_texto],
         "saltos_novos": saltos,

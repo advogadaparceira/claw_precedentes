@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -17,15 +18,21 @@ CONFIG = paginas.ConfigSumulasStf(
     rotulo="Súmula",
     descricao="STF — súmulas pela página oficial (sumariosumulas.asp?base=30)",
     nome_lista="lista oficial de súmulas do STF",
+    grupo=40,
 )
 FONTE_ID = CONFIG.fonte_id
 
 
 def coletar(
-    conexao: sqlite3.Connection, pasta_dados: Path, cliente: ClienteHttp, hoje: date | None = None
+    conexao: sqlite3.Connection,
+    pasta_dados: Path,
+    cliente: ClienteHttp,
+    hoje: date | None = None,
+    completo: bool = False,
 ) -> dict[str, Any]:
-    """Coleta todas as súmulas."""
-    return paginas.coletar(conexao, pasta_dados, cliente, CONFIG, hoje)
+    """Coleta a lista, as súmulas novas e o grupo do rodízio; ``completo`` lê todas."""
+    config = replace(CONFIG, grupo=None) if completo else CONFIG
+    return paginas.coletar(conexao, pasta_dados, cliente, config, hoje)
 
 
 def inspecionar(cliente: ClienteHttp) -> dict[str, Any]:

@@ -213,3 +213,22 @@ def test_fontes_da_rodada_tem_o_nome_do_banco() -> None:
     nomes = cli._fontes_da_rodada()
     assert len(nomes) == len(set(nomes)) == len(cli.ORDEM_TODAS)
     assert "pangea-trt1-sum" in nomes and "tst-repetitivos" in nomes
+
+
+def test_leitura_mais_antiga_das_fontes_em_rodizio(banco: Banco) -> None:
+    conexao, _ = banco
+    fontes = ("fonte-boa", "stf-sumulas", "stf-temas-sem-tese")
+    assert _medir(banco, fontes)["rodizio"] == []
+    for fonte, contagens in (
+        ("stf-sumulas", {"leitura_mais_antiga": "2026-01-02T03:04:05.000Z"}),
+        ("stf-temas-sem-tese", {}),  # coleta anterior ao rodízio: leu tudo
+    ):
+        exec_id = execucao.iniciar(conexao, "coleta", fonte)
+        execucao.concluir(conexao, exec_id, "coleta", fonte, contagens)  # type: ignore[arg-type]
+    dados = qualidade.medir(*banco, MODELO, fontes, datetime(2026, 7, 1, tzinfo=UTC))
+    casos = {f["fonte_id"]: f for f in dados["rodizio"]}
+    assert casos["stf-sumulas"]["dias"] == 179
+    assert not any("releitura" in p for p in dados["pontos"])
+    assert "stf-sumulas em 02/01/2026" in qualidade.texto(dados)
+    dados = qualidade.medir(*banco, MODELO, fontes, datetime(2026, 7, 3, 4, tzinfo=UTC))
+    assert "1 fonte com página sem releitura há mais de 180 dias" in dados["pontos"]

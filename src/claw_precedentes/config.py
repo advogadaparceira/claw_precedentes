@@ -8,6 +8,8 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 NIVEIS_LOG = frozenset({"DEBUG", "INFO", "WARNING", "ERROR"})
+INTERVALO_MINIMO: dict[str, tuple[float, float]] = {"portal.stf.jus.br": (10.0, 15.0)}
+"""Intervalo do código por domínio; a configuração só pode aumentar."""
 
 
 class ConfigInvalida(ValueError):
@@ -30,8 +32,12 @@ class Config:
     classificacao_limite_horas: float = 8
 
     def intervalo_de(self, dominio: str) -> tuple[float, float]:
-        """(mínimo, máximo) em segundos para o domínio; o geral quando não há um próprio."""
-        return self.intervalo_por_dominio.get(dominio, (self.intervalo_min_s, self.intervalo_max_s))
+        """(mínimo, máximo) em segundos: o do domínio ou o geral, nunca abaixo do do código."""
+        minimo, maximo = self.intervalo_por_dominio.get(
+            dominio, (self.intervalo_min_s, self.intervalo_max_s)
+        )
+        piso_minimo, piso_maximo = INTERVALO_MINIMO.get(dominio, (0.0, 0.0))
+        return max(minimo, piso_minimo), max(maximo, piso_maximo)
 
 
 def _numero(dados: dict[str, object], chave: str, padrao: float) -> float:
