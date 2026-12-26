@@ -1,6 +1,6 @@
 # ESTADO ATUAL — claw_precedentes
 
-**Versão:** 12 · **Data:** 2026-12-26 · **Medido em:** 2026-12-25 e 2026-12-26 (rodada completa); STF, TRU5 e TJPB em 2026-12-01
+**Versão:** 13 · **Data:** 2026-12-26 · **Medido em:** 2026-12-25 e 2026-12-26 (rodada completa); STF, TRU5 e TJPB em 2026-12-01
 
 ## 1. O que o software faz
 
@@ -11,7 +11,7 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Peça | Onde está | Estado | Medição |
 |---|---|---|---|
 | Plano versão 4 | `docs/plano_claw_precedentes_v4_2026-11-28.md` | aguardando deliberação do comitê | — |
-| Briefs 001 a 031 e 035 a 042 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 595 testes, GATE VERDE |
+| Briefs 001 a 031 e 035 a 043 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 610 testes, GATE VERDE |
 | Banco append-only | `src/claw_precedentes/banco/` | pronto | — |
 | Contrato do identificador | `docs/contrato_identificador_v1.md` | versão 1.1 | — |
 | Memória dos sites (brief 027) | `registro.py`: `conferir_estrutura`, `fechar_memoria` | pronto em todas as fontes | 2 rodadas reais, 0 eventos falsos |
@@ -109,6 +109,7 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 
 ## 5. Decisões em vigor
 
+- STF: no máximo 200 acessos por rodada; súmulas e temas sem tese em rodízio de 40; `--completo` só à mão (2026-12-26).
 - Sem agendamento automático: a rodada completa é feita à mão pelo dono (2026-12-26).
 - Efeito em três valores (`VINCULANTE`, `OBSERVANCIA`, `ORIENTACAO`), ao lado da escala de níveis, que não muda (2026-12-24).
 - Tese julgada do TST sem acórdão publicado não conta como vinculante (2026-12-25).
@@ -129,7 +130,6 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 - Decisões do dono listadas no anexo B do plano (2026-11-28).
 - Destino da cópia de segurança (2026-11-28): definir `destino_copia` em `config/config.toml`; o teste real de restauração no destino aguarda isso (2026-12-01).
 - STF: `portal.stf.jus.br` recusa o acesso desde 2026-12-25 (`robots.txt` responde 403); os dados são de 2026-12-01, e o Pangea do TRT4 cobre pouco (17%, 0% e 31%). Caminho conhecido: Pangea/BNP do CNJ, brief 032 (2026-12-26).
-- Temas 130 (superado) e 87 (revisado) da TNU saem como `vigente`: aguarda o dono (2026-12-26).
 - Tabela de situação do STJ e lista de valores de `tipoPrecedente`: preencher depois da primeira coleta real (2026-11-29).
 - Súmulas do STJ: sem fonte automática; caminhos sem contornar o bloqueio são pedido ao STJ ou Pangea/BNP (2026-11-30).
 - Repetitivos do TST: "Último Movimento" novo em IAC ou IRDR vira quebra até a tabela ser ampliada (2026-12-25).
