@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -56,8 +57,8 @@ FONTES_OFICIAIS = ("stf-repercussao-geral", "stf-temas-sem-tese")
 TAMANHO_PAGINA = 100
 """A maior página que a própria tela oferece."""
 LIMITE_TEXTO = 4000
-FOLGA_DO_LIMITE = 10
-"""O corte pode cair num espaço, que some nas pontas."""
+FOLGA_DO_LIMITE = 100
+"""O corte pode cair num espaço, que some nas pontas, e há tese cortada com 3.986 caracteres."""
 SEM_TEXTO = frozenset({"", "não informado"})
 METODO_TEXTO = "json_campo+pontas (Pangea/BNP)"
 VALIDADE_DA_OFICIAL = timedelta(hours=24)
@@ -97,7 +98,12 @@ class Tema:
         }
 
 
-def filtro(pagina: int, ordenacao: str = "Nume-Asc") -> dict[str, Any]:
+def filtro(
+    pagina: int,
+    ordenacao: str = "Nume-Asc",
+    orgao: str = ORGAO_BNP,
+    tipos: Sequence[str] = (TIPO_BNP,),
+) -> dict[str, Any]:
     """Corpo da busca, igual ao da página, com os cancelados incluídos."""
     return {
         "filtro": {
@@ -113,8 +119,8 @@ def filtro(pagina: int, ordenacao: str = "Nume-Asc") -> dict[str, Any]:
             "nr": "",
             "pagina": pagina,
             "tamanhoPagina": TAMANHO_PAGINA,
-            "orgaos": [ORGAO_BNP],
-            "tipos": [TIPO_BNP],
+            "orgaos": [orgao],
+            "tipos": list(tipos),
         }
     }
 
@@ -147,8 +153,8 @@ def ler_tema(item: dict[str, Any]) -> Tema:
     )
 
 
-def ler_pagina(conteudo: str) -> tuple[list[Tema], int]:
-    """Temas de uma página da busca e o total declarado."""
+def ler_itens(conteudo: str) -> tuple[list[dict[str, Any]], int]:
+    """Resultados de uma página da busca, como vieram, e o total declarado."""
     try:
         dados = json.loads(conteudo)
     except json.JSONDecodeError as erro:
@@ -157,11 +163,22 @@ def ler_pagina(conteudo: str) -> tuple[list[Tema], int]:
         raise FonteInvalida("resposta sem 'resultados'")
     if not isinstance(dados.get("total"), int):
         raise FonteInvalida("resposta sem 'total'")
-    return [ler_tema(item) for item in dados["resultados"]], int(dados["total"])
+    return list(dados["resultados"]), int(dados["total"])
 
 
-def _pesquisar(cliente: ClienteHttp, corpo: dict[str, Any]) -> httpx.Response:
+def ler_pagina(conteudo: str) -> tuple[list[Tema], int]:
+    """Temas de uma página da busca e o total declarado."""
+    itens, total = ler_itens(conteudo)
+    return [ler_tema(item) for item in itens], total
+
+
+def pesquisar(cliente: ClienteHttp, corpo: dict[str, Any]) -> httpx.Response:
+    """Uma busca; recusa de acesso encerra o Pangea/BNP para o resto da rodada."""
     resposta = cliente.postar_json(URL_PESQUISA, corpo)
+    if resposta.status_code in (401, 403, 429):
+        motivo = f"{URL_PESQUISA} (HTTP {resposta.status_code})"
+        cliente.rodada.bloqueios[urlsplit(URL_PESQUISA).netloc] = motivo
+        raise FalhaDeAcesso(motivo)
     if resposta.status_code >= 400:
         raise FalhaDeAcesso(f"{URL_PESQUISA}: HTTP {resposta.status_code}")
     return resposta
@@ -342,7 +359,7 @@ def _ler_tudo(
     temas: dict[int, tuple[Tema, int]] = {}
     pagina, total = 1, None
     while True:
-        resposta = _pesquisar(cliente, filtro(pagina))
+        resposta = pesquisar(cliente, filtro(pagina))
         captura = guardar(conexao, pasta, FONTE_ID, URL_PESQUISA, resposta, exec_id)
         conexao.commit()
         lidos, declarado = ler_pagina(resposta.text)
@@ -442,7 +459,7 @@ def _ver_datas(
     conexao: sqlite3.Connection, pasta: Path, cliente: ClienteHttp, exec_id: str
 ) -> tuple[list[Tema], int]:
     """Só a primeira página, do mais novo para o mais antigo: um acesso, nada gravado."""
-    resposta = _pesquisar(cliente, filtro(1, "Crono-Desc"))
+    resposta = pesquisar(cliente, filtro(1, "Crono-Desc"))
     guardar(conexao, pasta, FONTE_ID, URL_PESQUISA, resposta, exec_id)
     temas, total = ler_pagina(resposta.text)
     if not temas:
@@ -548,7 +565,7 @@ def reler_guardadas(conexao: sqlite3.Connection, pasta_dados: Path) -> dict[str,
 
 def inspecionar(cliente: ClienteHttp) -> dict[str, Any]:
     """Lê a primeira página e mostra o total e três temas, sem gravar no banco."""
-    temas, total = ler_pagina(_pesquisar(cliente, filtro(1)).text)
+    temas, total = ler_pagina(pesquisar(cliente, filtro(1)).text)
     return {
         "url": URL_PESQUISA,
         "total": total,

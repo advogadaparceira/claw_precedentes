@@ -1,0 +1,13 @@
+{
+  "versao": "1.0",
+  "origem": "claw_precedentes, brief 045: campo tese do Pangea/BNP nos tribunais coletados em 2026-12-26",
+  "observacao": "texto que começa assim não é tese: é andamento, aviso do próprio serviço ou proposta; comparação sem diferença de maiúsculas e de espaços",
+  "comecos": [
+    {"comeco": "obs:", "motivo": "andamento no lugar da tese"},
+    {"comeco": "iac cancelado", "motivo": "andamento no lugar da tese"},
+    {"comeco": "iac inadmitido", "motivo": "andamento no lugar da tese"},
+    {"comeco": "não houve tese", "motivo": "andamento no lugar da tese"},
+    {"comeco": "tese excede", "motivo": "o serviço não mostra a tese por causa do tamanho"},
+    {"comeco": "tese sugerida", "motivo": "tese sugerida, sem dizer se foi firmada"}
+  ]
+}

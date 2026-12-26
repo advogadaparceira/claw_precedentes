@@ -25,6 +25,7 @@ from claw_precedentes.config import Config, carregar_config
 from claw_precedentes.fontes import (
     pangea,
     pangea_bnp,
+    pangea_bnp_tribunais,
     stf_paginas_sumulas,
     stf_repercussao_geral,
     stf_sumulas,
@@ -265,6 +266,7 @@ FONTES_STF: dict[str, Any] = {
     trt4_teses.FONTE_ID: trt4_teses,
     trt15_sumulas.FONTE_ID: trt15_sumulas,
     trt6_teses.FONTE_ID: trt6_teses,
+    **pangea_bnp_tribunais.FONTES,
 }
 SITE_DO_STF = (
     stf_repercussao_geral.FONTE_ID,
@@ -274,6 +276,8 @@ SITE_DO_STF = (
 )
 _rodada_do_stf: Rodada | None = None
 """Dividida pelas fontes do STF em ``coletar todas``: um ``robots.txt`` e um teto só."""
+_rodadas_do_bnp: tuple[Rodada, Rodada] | None = None
+"""Pangea/BNP em ``coletar todas``: a do STF e a dos outros tribunais, que têm teto próprio."""
 CONTAGENS_STF = (
     "enunciados_novos",
     "versoes_novas",
@@ -298,6 +302,8 @@ def _coletar_stf(args: argparse.Namespace) -> int:
 
 
 def _entrar_na_rodada(cliente: ClienteHttp, fonte_id: str, completo: bool) -> None:
+    if registro.e_reserva(fonte_id) and _rodadas_do_bnp is not None:
+        cliente.rodada = _rodadas_do_bnp[fonte_id in pangea_bnp_tribunais.FONTES]
     if fonte_id not in SITE_DO_STF:
         return
     if completo:
@@ -802,6 +808,7 @@ ORDEM_TODAS: tuple[str, ...] = (
     "stf-temas-sem-tese",
     "stf-sumulas",
     "pangea-bnp-stf-rg",
+    *pangea_bnp_tribunais.FONTES,
     "stj-precedentes-qualificados",
     "stj-sumulas-pdf",
     "tst-sumulas",
@@ -932,10 +939,11 @@ def _coletar_todas(args: argparse.Namespace) -> int:
     import time
     from datetime import UTC, datetime
 
-    global _rodada_do_stf
+    global _rodada_do_stf, _rodadas_do_bnp
     config = carregar_config()
     configurar_log(config)
-    _rodada_do_stf = Rodada()
+    _rodada_do_stf, do_stf_no_bnp = Rodada(), Rodada()
+    _rodadas_do_bnp = (do_stf_no_bnp, pangea_bnp_tribunais.rodada_dos_tribunais(do_stf_no_bnp))
     inicio = time.monotonic()
     inicio_utc = datetime.now(UTC)
     resultados: list[dict[str, Any]] = []
@@ -955,9 +963,11 @@ def _coletar_todas(args: argparse.Namespace) -> int:
             }
         )
     acessos_stf = sum(_rodada_do_stf.acessos.values())
-    _rodada_do_stf = None
+    acessos_bnp = [sum(rodada.acessos.values()) for rodada in _rodadas_do_bnp]
+    _rodada_do_stf = _rodadas_do_bnp = None
     resumo = {
         "acessos_ao_stf": acessos_stf,
+        "acessos_ao_pangea_bnp": {"stf": acessos_bnp[0], "outros_tribunais": acessos_bnp[1]},
         "inicio": inicio_utc.isoformat(timespec="seconds"),
         "fim": datetime.now(UTC).isoformat(timespec="seconds"),
         "segundos_total": round(time.monotonic() - inicio, 1),
@@ -1122,6 +1132,7 @@ def montar_parser() -> argparse.ArgumentParser:
         trt4_teses.FONTE_ID: "TRT4: teses jurídicas prevalecentes pela página oficial",
         trt15_sumulas.FONTE_ID: "TRT15: súmulas pelo PDF oficial (versão compilada)",
         trt6_teses.FONTE_ID: "TRT6: teses prevalecentes pela página oficial",
+        **{f: fonte.ajuda for f, fonte in pangea_bnp_tribunais.FONTES.items()},
     }
     for fonte_id, ajuda in ajudas.items():
         p_stf = fontes.add_parser(fonte_id, help=ajuda)

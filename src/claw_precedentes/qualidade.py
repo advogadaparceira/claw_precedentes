@@ -21,7 +21,7 @@ from typing import Any
 from claw_precedentes import classificacao
 from claw_precedentes.coleta.captura import falha_guardada
 from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
-from claw_precedentes.fontes import pangea_bnp
+from claw_precedentes.fontes import pangea_bnp, pangea_bnp_tribunais
 from claw_precedentes.fontes.stf_paginas_sumulas import FONTES_EM_RODIZIO
 
 DIAS_SEM_COLETA = 14
@@ -155,6 +155,20 @@ def _reserva(conexao: sqlite3.Connection) -> dict[str, Any] | None:
     }
 
 
+def _reserva_dos_tribunais(conexao: sqlite3.Connection) -> dict[str, str]:
+    """Enunciados a conferir na última leitura de cada tribunal pelo Pangea/BNP."""
+    a_conferir: dict[str, str] = {}
+    for fonte_id in pangea_bnp_tribunais.FONTES:
+        linha = conexao.execute(
+            "SELECT json_extract(contagens_json, '$.a_conferir') FROM execucao_evento"
+            " WHERE fonte_id = ? AND modulo = 'coleta' AND fase = 'CONCLUIDA'"
+            " ORDER BY id DESC LIMIT 1",
+            (fonte_id,),
+        ).fetchone()
+        a_conferir |= json.loads(linha[0] or "{}") if linha else {}
+    return a_conferir
+
+
 def _sem_fim(conexao: sqlite3.Connection) -> list[dict[str, Any]]:
     return [
         {
@@ -278,6 +292,10 @@ def _pontos(dados: dict[str, Any], anterior: dict[str, Any] | None) -> list[str]
     if n := len(set((dados["pangea_bnp"] or {}).get("a_conferir", {})) - set(antes_bnp)):
         temas = _plural(n, "tema novo", "temas novos")
         pontos.append(f"{temas} do STF a conferir com o Pangea/BNP")
+    antes_tribunais = (anterior or {}).get("pangea_bnp_tribunais", {})
+    if n := len(set(dados["pangea_bnp_tribunais"]) - set(antes_tribunais)):
+        textos = _plural(n, "texto novo", "textos novos")
+        pontos.append(f"{textos} com problema no Pangea/BNP, fora do STF")
     if n := len(dados["sem_origem"]):
         pontos.append(_plural(n, "registro sem origem completa", "registros sem origem completa"))
     ia = dados["classificacao"]
@@ -333,6 +351,7 @@ def medir(
         "fontes_paradas": paradas,
         "rodizio": _rodizio(conexao, fontes, agora),
         "pangea_bnp": _reserva(conexao),
+        "pangea_bnp_tribunais": _reserva_dos_tribunais(conexao),
         "sem_origem": [
             linha["external_id"]
             for linha in linhas_canonicas(conexao, pasta_dados)
@@ -404,6 +423,11 @@ def texto(dados: dict[str, Any]) -> str:
         linhas.append(
             f"- **Repercussão geral a conferir** (Pangea/BNP lido em {_data(reserva['lido_em'])}):"
             f" {_alguns(temas) or 'nenhum tema'}"
+        )
+    if com_problema := list(dados["pangea_bnp_tribunais"]):
+        linhas.append(
+            "- **Textos com problema no Pangea/BNP** (fora do STF, não usados):"
+            f" {_alguns(com_problema)}"
         )
     paradas = [f["fonte_id"] for f in dados["fontes_paradas"]]
     linhas.append(
