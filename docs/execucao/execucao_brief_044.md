@@ -25,7 +25,7 @@ Código no commit `767181a`; gate verde, 631 testes. Acessos ao Pangea/BNP: **72
 
 **As 6 teses diferentes são cortes do serviço.** O Pangea/BNP corta a tese em 4.000 caracteres, sem avisar: temas 533, 966, 976, 987, 1031 e 1234. O programa reconhece esse tamanho e nunca grava tese cortada.
 
-**Situação, depois da conversão:** nas súmulas, 734 de 734 iguais. Nas vinculantes, 61 de 62: a 9, que o STF marca como cancelada, aparece como "APROVADO". Na repercussão geral, 1.321 de 1.322 comparáveis; os outros 133 têm no banco um literal sem conversão.
+**Situação:** nas súmulas, 734 de 734 equivalentes, comparadas pelo sentido ("APROVADO" com "Em vigor"), porque os literais do Pangea/BNP para súmulas não foram postos no vocabulário. Nas vinculantes, 60 de 62. As duas diferenças: a 9, que o STF marca como cancelada, aparece como "APROVADO"; a 30 está na lista em vigor do STF, com o aviso "pendente de publicação", e aparece como "PUBLICACAO_SUSPENSA". Nenhuma das duas conta como vinculante no banco. Na repercussão geral, com a conversão do programa, 1.321 de 1.322 comparáveis; os outros 133 têm no banco um literal sem conversão.
 
 **O que faltou:** súmulas 152 e 274, revogadas, e a súmula vinculante 63.
 
@@ -34,7 +34,7 @@ Código no commit `767181a`; gate verde, 631 testes. Acessos ao Pangea/BNP: **72
 | Tipo | Exemplo (oficial → Pangea/BNP) |
 |---|---|
 | Ortografia antiga | Súmula 2: "preso" → "prêso" |
-| Abreviação | Súmula 672: "8.622/1993" → "8.622/93"; Súmula 678: "Consolidação das Leis do Trabalho" → "CLT" |
+| Abreviação | Súmula 672: "leis 8622/1993" → "Leis 8.622/93"; Súmula 678: "Consolidação das Leis do Trabalho" → "CLT" |
 | Erro de digitação | Súmula 6: "antes de aprovada" → "antes de 7" |
 | "nº", caixa e aspas | Súmula Vinculante 1: "Lei Complementar 110/2001" → "Lei Complementar nº 110/2001" |
 | Palavra trocada | Súmula Vinculante 8: "da prescrição" → "de prescrição" |
