@@ -21,6 +21,8 @@ from claw_precedentes.padronizacao import impressao, padronizar
 from claw_precedentes.vocabulario import converter_situacao, familia_do_tribunal, ler_json
 
 FERRAMENTA = "registro"
+PREFIXO_RESERVA = "pangea-bnp-"
+"""Fontes de reserva: o texto da fonte oficial entra como versão nova mesmo que seja igual."""
 
 
 @dataclass(frozen=True)
@@ -150,7 +152,8 @@ def registrar_saltos(
     return novos
 
 
-def _ultima_situacao(conexao: sqlite3.Connection, external_id: str) -> str | None:
+def ultima_situacao(conexao: sqlite3.Connection, external_id: str) -> str | None:
+    """Situação literal mais nova do enunciado."""
     linha = conexao.execute(
         "SELECT dados_json FROM evento WHERE external_id = ?"
         " AND tipo_evento IN ('COLETA', 'MUDANCA_SITUACAO')"
@@ -173,6 +176,43 @@ def _converter(court_name: str, situacao: str | None) -> str | None:
         return None
 
 
+def reconverter_situacao(conexao: sqlite3.Connection, external_id: str, execucao_id: str) -> bool:
+    """Grava ``MUDANCA_SITUACAO`` se a tabela atual converte de outro modo o último literal."""
+    linha = conexao.execute(
+        "SELECT dados_json, fonte_id, captura_id FROM evento WHERE external_id = ?"
+        " AND tipo_evento IN ('COLETA', 'MUDANCA_SITUACAO')"
+        " ORDER BY criado_em DESC, id DESC LIMIT 1",
+        (external_id,),
+    ).fetchone()
+    if linha is None:
+        return False
+    dados = json.loads(linha[0])
+    literal = dados.get("situacao", dados.get("situacao_nova"))
+    if literal is None:
+        return False
+    anterior = dados.get("situacao_convertida")
+    atual = _converter(external_id.split(":", 1)[0], str(literal))
+    if atual == anterior:
+        return False
+    versao = str(ler_json("conversao_situacao")["versao"])
+    gravar_evento(
+        conexao,
+        "MUDANCA_SITUACAO",
+        {
+            "situacao_anterior": literal,
+            "situacao_nova": literal,
+            "situacao_convertida_anterior": anterior,
+            "situacao_convertida": atual,
+            "motivo": f"reconversão pela tabela conversao_situacao {versao}",
+        },
+        execucao_id,
+        external_id,
+        linha[1],
+        linha[2],
+    )
+    return True
+
+
 def reconverter_situacoes(
     conexao: sqlite3.Connection, court_name: str, execucao_id: str
 ) -> list[str]:
@@ -181,44 +221,13 @@ def reconverter_situacoes(
     O literal é o mesmo do último evento de situação; muda só ``situacao_convertida``.
     Nada é apagado nem alterado. Devolve os identificadores com evento novo.
     """
-    versao = str(ler_json("conversao_situacao")["versao"])
-    alterados: list[str] = []
-    for (external_id,) in conexao.execute(
-        "SELECT external_id FROM enunciado WHERE court_name = ? ORDER BY id", (court_name,)
-    ).fetchall():
-        linha = conexao.execute(
-            "SELECT dados_json, fonte_id, captura_id FROM evento WHERE external_id = ?"
-            " AND tipo_evento IN ('COLETA', 'MUDANCA_SITUACAO')"
-            " ORDER BY criado_em DESC, id DESC LIMIT 1",
-            (external_id,),
-        ).fetchone()
-        if linha is None:
-            continue
-        dados = json.loads(linha[0])
-        literal = dados.get("situacao", dados.get("situacao_nova"))
-        if literal is None:
-            continue
-        anterior = dados.get("situacao_convertida")
-        atual = _converter(court_name, str(literal))
-        if atual == anterior:
-            continue
-        gravar_evento(
-            conexao,
-            "MUDANCA_SITUACAO",
-            {
-                "situacao_anterior": literal,
-                "situacao_nova": literal,
-                "situacao_convertida_anterior": anterior,
-                "situacao_convertida": atual,
-                "motivo": f"reconversão pela tabela conversao_situacao {versao}",
-            },
-            execucao_id,
-            external_id,
-            linha[1],
-            linha[2],
-        )
-        alterados.append(external_id)
-    return alterados
+    return [
+        external_id
+        for (external_id,) in conexao.execute(
+            "SELECT external_id FROM enunciado WHERE court_name = ? ORDER BY id", (court_name,)
+        ).fetchall()
+        if reconverter_situacao(conexao, external_id, execucao_id)
+    ]
 
 
 def _gravar_txt(pasta_dados: Path, enunciado: Enunciado, sha: str, texto: str) -> str:
@@ -275,7 +284,7 @@ def registrar_sem_texto(
         resultado.novo_enunciado = True
         resultado.eventos.append("COLETA")
         return resultado
-    anterior = _ultima_situacao(conexao, ext)
+    anterior = ultima_situacao(conexao, ext)
     if situacao != anterior:
         gravar_evento(
             conexao,
@@ -293,6 +302,25 @@ def registrar_sem_texto(
         resultado.mudanca_situacao = True
         resultado.eventos.append("MUDANCA_SITUACAO")
     return resultado
+
+
+def e_reserva(fonte_id: str | None) -> bool:
+    """A fonte só vale enquanto a página oficial do tribunal não mostra o mesmo enunciado."""
+    return (fonte_id or "").startswith(PREFIXO_RESERVA)
+
+
+def fonte_do_texto(conexao: sqlite3.Connection, external_id: str) -> str | None:
+    """Fonte da versão de texto mais nova; ``None`` se não há versão."""
+    linha = conexao.execute(
+        "SELECT c.fonte_id FROM versao_enunciado v JOIN captura c ON c.id = v.captura_id"
+        " WHERE v.external_id = ? ORDER BY v.id DESC LIMIT 1",
+        (external_id,),
+    ).fetchone()
+    return None if linha is None else str(linha[0])
+
+
+def _oficial_sobre_reserva(conexao: sqlite3.Connection, ext: str, fonte_id: str) -> bool:
+    return not e_reserva(fonte_id) and e_reserva(fonte_do_texto(conexao, ext))
 
 
 def registrar_versao(
@@ -330,7 +358,11 @@ def registrar_versao(
         )
         resultado.novo_enunciado = True
 
-    if versao is None or versao["sha256_texto"] != sha:
+    if (
+        versao is None
+        or versao["sha256_texto"] != sha
+        or _oficial_sobre_reserva(conexao, ext, enunciado.fonte_id)
+    ):
         caminho = _gravar_txt(pasta_dados, enunciado, sha, texto)
         conexao.execute(
             "INSERT INTO versao_enunciado (criado_em, ferramenta, external_id, captura_id,"
@@ -374,7 +406,7 @@ def registrar_versao(
         )
         resultado.eventos.append("NOVA_VERSAO_TEXTO")
 
-    anterior = _ultima_situacao(conexao, ext)
+    anterior = ultima_situacao(conexao, ext)
     if situacao != anterior:
         gravar_evento(
             conexao,

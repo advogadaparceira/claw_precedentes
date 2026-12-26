@@ -138,16 +138,18 @@ def _acompanhada(
 def _reserva(conexao: sqlite3.Connection) -> dict[str, Any] | None:
     """Última leitura completa do Pangea/BNP: data e temas a conferir com o site do STF."""
     linha = conexao.execute(
-        "SELECT criado_em, json_extract(contagens_json, '$.a_conferir') AS a_conferir,"
+        "SELECT COALESCE(json_extract(contagens_json, '$.lido_em'), criado_em) AS lido_em,"
+        " json_extract(contagens_json, '$.a_conferir') AS a_conferir,"
         " json_extract(contagens_json, '$.atualizacao_mais_nova') AS mais_nova"
         " FROM execucao_evento WHERE fonte_id = ? AND fase = 'CONCLUIDA'"
-        " AND json_extract(contagens_json, '$.leitura') = 'completa' ORDER BY id DESC LIMIT 1",
+        " AND json_extract(contagens_json, '$.leitura') IN ('completa', 'guardadas')"
+        " ORDER BY id DESC LIMIT 1",
         (RESERVA_DO_STF,),
     ).fetchone()
     if linha is None:
         return None
     return {
-        "lido_em": linha["criado_em"],
+        "lido_em": linha["lido_em"],
         "atualizacao_mais_nova": linha["mais_nova"],
         "a_conferir": json.loads(linha["a_conferir"]),
     }

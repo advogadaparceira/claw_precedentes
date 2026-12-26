@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from claw_precedentes.vocabulario import ler_json
+from claw_precedentes.vocabulario import converter_situacao, ler_json
 
 SITUACAO_RG_NEGADA = "Sem repercussão geral (lista de teses)"
 CAMPO_RG = "Repercussão geral:"
@@ -73,6 +73,16 @@ def repercussao_geral_negada(
     campos = (campos_fonte or {}).get("campos")
     valor = campos.get(CAMPO_RG) if isinstance(campos, dict) else None
     return str(valor or "").strip().startswith(PREFIXO_RG_NEGADA)
+
+
+def estado_da_rg(situacao_literal: str | None, campos_fonte: dict[str, Any] | None) -> str | None:
+    """``negada`` ou a situação convertida do tema; ``None`` quando não dá para comparar."""
+    convertida = None if situacao_literal is None else converter_situacao("STF", situacao_literal)
+    if convertida != "cancelado" and repercussao_geral_negada(
+        "TEMA_RG", situacao_literal, campos_fonte
+    ):
+        return "negada"
+    return convertida
 
 
 def _juntar(texto: str) -> str:

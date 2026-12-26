@@ -306,8 +306,24 @@ def _entrar_na_rodada(cliente: ClienteHttp, fonte_id: str, completo: bool) -> No
         cliente.rodada = _rodada_do_stf
 
 
+def _reler_guardadas(fonte: Any) -> int:
+    """Aplica as regras de hoje às respostas já guardadas; nenhum acesso à rede."""
+    config = carregar_config()
+    configurar_log(config)
+    _preparar_banco(config)
+    conexao = abrir(config.pasta_dados / NOME_BANCO)
+    try:
+        resultado: dict[str, Any] = fonte.reler_guardadas(conexao, config.pasta_dados)
+    finally:
+        conexao.close()
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _executar_coleta_stf(args: argparse.Namespace) -> int:
     fonte = FONTES_STF[args.fonte]
+    if getattr(args, "guardadas", False):
+        return _reler_guardadas(fonte)
     completo = bool(getattr(args, "completo", False))
     opcoes: dict[str, Any] = {"completo": True} if completo else {}
     config = carregar_config()
@@ -1119,6 +1135,12 @@ def montar_parser() -> argparse.ArgumentParser:
                 "--completo",
                 action="store_true",
                 help="lê todas as páginas, sem teto; só para uso manual, nunca na rodada",
+            )
+        if fonte_id == pangea_bnp.FONTE_ID:
+            p_stf.add_argument(
+                "--guardadas",
+                action="store_true",
+                help="relê as respostas da última leitura completa, sem acessar o site",
             )
         p_stf.set_defaults(funcao=_coletar_stf)
     return parser

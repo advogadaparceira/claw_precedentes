@@ -9,8 +9,11 @@ ela, ``questao`` (``QUESTAO``), só com corte de pontas. O serviço corta a tese
 caracteres, sem avisar: tese desse tamanho nunca é gravada.
 
 Convivência com o site do STF, que sempre prevalece: enunciado que veio de fonte oficial não recebe
-texto nem situação daqui, só o evento ``DIVERGENCIA``. Se a coleta oficial da mesma rodada deu
-certo, faz um acesso só, para ver as datas de atualização; se falhou, lê tudo.
+texto nem situação daqui, só o evento ``DIVERGENCIA``. Exceção (brief 045): o tema de que o banco só
+tem a questão recebe a tese daqui, até a página oficial mostrar a dela.
+
+Se a coleta oficial da mesma rodada deu certo, faz um acesso só, para ver as datas de atualização;
+se falhou, lê tudo.
 """
 
 from __future__ import annotations
@@ -35,12 +38,13 @@ from claw_precedentes.coleta.captura import guardar
 from claw_precedentes.coleta.http import AcessoProibido, ClienteHttp, FalhaDeAcesso
 from claw_precedentes.extracao_html import aparar_pontas
 from claw_precedentes.identificador import formar
-from claw_precedentes.leitura import CAMPO_RG, repercussao_geral_negada
-from claw_precedentes.vocabulario import converter_situacao, ler_json
+from claw_precedentes.leitura import CAMPO_RG, estado_da_rg
+from claw_precedentes.vocabulario import ler_json
 
 log = logging.getLogger(__name__)
 
 MODULO = "coleta"
+MODULO_RELEITURA = "releitura"
 FONTE_ID = "pangea-bnp-stf-rg"
 TRIBUNAL = "STF"
 ESPECIE = "TEMA_RG"
@@ -222,6 +226,7 @@ class _Oficial:
     texto_tipo: str | None
     campos: dict[str, Any]
     situacao: str | None
+    fonte_id: str | None = None
 
 
 def _da_fonte(conexao: sqlite3.Connection, fontes: Sequence[str]) -> set[str]:
@@ -239,8 +244,9 @@ def _da_fonte(conexao: sqlite3.Connection, fontes: Sequence[str]) -> set[str]:
 
 def _guardado(conexao: sqlite3.Connection, pasta: Path, external_id: str) -> _Oficial:
     versao = conexao.execute(
-        "SELECT caminho_txt, texto_tipo, campos_fonte_json FROM versao_enunciado"
-        " WHERE external_id = ? ORDER BY id DESC LIMIT 1",
+        "SELECT v.caminho_txt, v.texto_tipo, v.campos_fonte_json, c.fonte_id"
+        " FROM versao_enunciado v JOIN captura c ON c.id = v.captura_id"
+        " WHERE v.external_id = ? ORDER BY v.id DESC LIMIT 1",
         (external_id,),
     ).fetchone()
     evento = conexao.execute(
@@ -254,15 +260,7 @@ def _guardado(conexao: sqlite3.Connection, pasta: Path, external_id: str) -> _Of
         return _Oficial(None, None, {}, situacao)
     texto = (pasta / str(versao["caminho_txt"])).read_bytes().decode("utf-8")
     campos = json.loads(versao["campos_fonte_json"] or "{}")
-    return _Oficial(texto, versao["texto_tipo"], campos, situacao)
-
-
-def _estado(situacao: str | None, campos: dict[str, Any]) -> str | None:
-    """``negada`` ou a situação convertida; ``None`` quando não dá para comparar."""
-    convertida = None if situacao is None else converter_situacao(TRIBUNAL, situacao)
-    if convertida != "cancelado" and repercussao_geral_negada(ESPECIE, situacao, campos):
-        return "negada"
-    return convertida
+    return _Oficial(texto, versao["texto_tipo"], campos, situacao, versao["fonte_id"])
 
 
 def diferencas(tema: Tema, oficial: _Oficial) -> list[str]:
@@ -272,7 +270,8 @@ def diferencas(tema: Tema, oficial: _Oficial) -> list[str]:
     Tese cortada pelo serviço é igual quando é o começo da oficial.
     """
     motivos: list[str] = []
-    daqui, de_la = _estado(tema.situacao, tema.campos), _estado(oficial.situacao, oficial.campos)
+    daqui = estado_da_rg(tema.situacao, tema.campos)
+    de_la = estado_da_rg(oficial.situacao, oficial.campos)
     tese, texto = _sem_espacos(tema.tese), _sem_espacos(oficial.texto or "")
     if oficial.texto_tipo == "TESE":
         igual = texto.startswith(tese) if tema.cortada and tese else tese == texto
@@ -287,6 +286,16 @@ def diferencas(tema: Tema, oficial: _Oficial) -> list[str]:
     if daqui is not None and de_la is not None and daqui != de_la:
         motivos.append("situação diferente da oficial")
     return motivos
+
+
+def falta_a_tese(tema: Tema, oficial: _Oficial) -> bool:
+    """O banco só tem a questão, e o Pangea/BNP traz a tese inteira de um tema não cancelado."""
+    return (
+        bool(tema.tese)
+        and not tema.cortada
+        and oficial.texto_tipo != "TESE"
+        and estado_da_rg(oficial.situacao, oficial.campos) != "cancelado"
+    )
 
 
 def _divergencia(
@@ -356,6 +365,42 @@ def _situacoes_conhecidas() -> set[str]:
     return set(ler_json("conversao_situacao")["familias"][TRIBUNAL])
 
 
+def _gravar(
+    conexao: sqlite3.Connection,
+    pasta: Path,
+    tema: Tema,
+    captura_id: int,
+    exec_id: str,
+    contagens: Counter[str],
+) -> None:
+    """Texto e situação do tema, com origem Pangea/BNP; tese cortada nunca é gravada."""
+    enunciado = registro.Enunciado(
+        tema.external_id, TRIBUNAL, ESPECIE, None, str(tema.numero), FONTE_ID
+    )
+    com_tese = bool(tema.tese) and not tema.cortada
+    texto, tipo = (tema.tese, "TESE") if com_tese else (tema.questao, "QUESTAO")
+    if texto:
+        resultado = registro.registrar_versao(
+            conexao,
+            pasta,
+            enunciado,
+            texto,
+            tipo,
+            tema.campos,
+            captura_id,
+            exec_id,
+            situacao=tema.situacao,
+        )
+    else:
+        contagens["sem_texto"] += 1
+        resultado = registro.registrar_sem_texto(
+            conexao, enunciado, captura_id, exec_id, situacao=tema.situacao
+        )
+    contagens["enunciados_novos"] += int(resultado.novo_enunciado)
+    contagens["versoes_novas"] += int(resultado.nova_versao)
+    contagens["mudancas_situacao"] += int(resultado.mudanca_situacao)
+
+
 def _gravar_temas(
     conexao: sqlite3.Connection,
     pasta: Path,
@@ -374,6 +419,10 @@ def _gravar_temas(
             registro.anotar_presenca(exec_id, ext)
         if ext in oficiais:
             oficial = _guardado(conexao, pasta, ext)
+            daqui_mesmo = oficial.fonte_id == FONTE_ID and bool(tema.tese) and not tema.cortada
+            if daqui_mesmo or falta_a_tese(tema, oficial):
+                _gravar(conexao, pasta, tema, captura_id, exec_id, contagens)
+                continue
             if motivos := diferencas(tema, oficial):
                 a_conferir[ext] = "; ".join(motivos)
                 gravou = _divergencia(conexao, tema, oficial, motivos, captura_id, exec_id)
@@ -381,34 +430,11 @@ def _gravar_temas(
             else:
                 contagens["conferidos_iguais"] += 1
             continue
-        if tema.situacao not in conhecidas and _estado(tema.situacao, {}) is None:
+        if tema.situacao not in conhecidas and estado_da_rg(tema.situacao, {}) is None:
             contagens["situacoes_desconhecidas"] += 1
-        enunciado = registro.Enunciado(ext, TRIBUNAL, ESPECIE, None, str(tema.numero), FONTE_ID)
         if tema.cortada:
             a_conferir[ext] = "tese cortada pelo Pangea/BNP; gravada só a questão"
-        texto, tipo = (
-            (tema.tese, "TESE") if tema.tese and not tema.cortada else (tema.questao, "QUESTAO")
-        )
-        if texto:
-            resultado = registro.registrar_versao(
-                conexao,
-                pasta,
-                enunciado,
-                texto,
-                tipo,
-                tema.campos,
-                captura_id,
-                exec_id,
-                situacao=tema.situacao,
-            )
-        else:
-            contagens["sem_texto"] += 1
-            resultado = registro.registrar_sem_texto(
-                conexao, enunciado, captura_id, exec_id, situacao=tema.situacao
-            )
-        contagens["enunciados_novos"] += int(resultado.novo_enunciado)
-        contagens["versoes_novas"] += int(resultado.nova_versao)
-        contagens["mudancas_situacao"] += int(resultado.mudanca_situacao)
+        _gravar(conexao, pasta, tema, captura_id, exec_id, contagens)
     return a_conferir
 
 
@@ -474,6 +500,49 @@ def coletar(
         "contagens": dict(contagens),
         **extras,
         "situacao": dict(Counter(tema.situacao for tema in temas)),
+    }
+
+
+def reler_guardadas(conexao: sqlite3.Connection, pasta_dados: Path) -> dict[str, Any]:
+    """Aplica as regras de hoje às respostas da última leitura completa, sem nenhum acesso."""
+    linha = conexao.execute(
+        "SELECT execucao_id, criado_em, json_extract(contagens_json, '$.atualizacao_mais_nova')"
+        " FROM execucao_evento WHERE fonte_id = ? AND modulo = ? AND fase = 'CONCLUIDA'"
+        " AND json_extract(contagens_json, '$.leitura') = 'completa' ORDER BY id DESC LIMIT 1",
+        (FONTE_ID, MODULO),
+    ).fetchone()
+    if linha is None:
+        raise FonteInvalida("não há leitura completa guardada do Pangea/BNP")
+    exec_id = execucao.iniciar(conexao, MODULO_RELEITURA, FONTE_ID)
+    contagens: Counter[str] = Counter()
+    try:
+        temas = [
+            (tema, int(captura_id))
+            for captura_id, caminho in conexao.execute(
+                "SELECT id, caminho_arquivo FROM captura WHERE execucao_id = ? ORDER BY id",
+                (linha[0],),
+            ).fetchall()
+            for tema in ler_pagina((pasta_dados / str(caminho)).read_text(encoding="utf-8"))[0]
+        ]
+        extras = {
+            "leitura": "guardadas",
+            "lido_em": linha[1],
+            "atualizacao_mais_nova": linha[2],
+            "a_conferir": _gravar_temas(conexao, pasta_dados, temas, exec_id, contagens),
+        }
+        contagens["temas_lidos"] = len(temas)
+        conexao.commit()
+    except Exception as erro:
+        execucao.falhar(conexao, exec_id, MODULO_RELEITURA, FONTE_ID, {}, repr(erro))
+        raise
+    registro.descartar_memoria(exec_id)  # nada foi pedido ao site: não vale como presença
+    execucao.concluir(conexao, exec_id, MODULO_RELEITURA, FONTE_ID, {**contagens, **extras})
+    return {
+        "execucao_id": exec_id,
+        "url": URL_PESQUISA,
+        "maior_numero": max((tema.numero for tema, _ in temas), default=None),
+        "contagens": dict(contagens),
+        **extras,
     }
 
 

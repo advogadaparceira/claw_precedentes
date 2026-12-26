@@ -193,23 +193,69 @@ def test_oficial_nunca_e_trocado(ambiente: Ambiente) -> None:
     _oficial(ambiente, 2, "Outra tese, oficial.", COM)  # texto e situação
     longa = "Discussão longa da questão três."
     _oficial(ambiente, 3, longa, "Mérito julgado", "Questão inventada três.", "stf-temas-sem-tese")
-    _oficial(ambiente, 5, "Descrição cinco.", "Mérito julgado", "Título diferente.")
+    _oficial(ambiente, 6, "Descrição seis.", "Mérito julgado", "Título diferente.")
     _falha_no_stf(conexao)
     antes = [tuple(r) for r in conexao.execute("SELECT * FROM versao_enunciado ORDER BY id")]
     mudancas = _tipos(conexao)["MUDANCA_SITUACAO"]
     resultado = fonte.coletar(conexao, pasta, cliente)
     assert resultado["a_conferir"] == {
         "STF:TEMA_RG:2": "tese diferente da oficial; situação diferente da oficial",
-        "STF:TEMA_RG:5": "tese que a coleta oficial não tem; questão diferente da oficial",
+        "STF:TEMA_RG:6": "questão diferente da oficial",
     }
     assert resultado["contagens"]["conferidos_iguais"] == 2
     depois = [tuple(r) for r in conexao.execute("SELECT * FROM versao_enunciado ORDER BY id")]
     assert depois[: len(antes)] == antes
-    assert len(depois) == len(antes) + 2  # os temas 4 e 6, que o banco não tinha
+    assert len(depois) == len(antes) + 2  # os temas 4 e 5, que o banco não tinha
     assert _tipos(conexao)["MUDANCA_SITUACAO"] == mudancas
     dois = _divergencias(conexao)["STF:TEMA_RG:2"]
     assert dois["tese_pangea_bnp"] == "Tese inventada dois."
     assert dois["situacao_oficial"] == COM
+
+
+def test_tema_so_com_a_questao_ganha_a_tese(ambiente: Ambiente) -> None:
+    """O banco tem a questão do STF; a tese daqui entra depois dela, que continua guardada."""
+    conexao, pasta, servico, cliente = ambiente
+    _oficial(ambiente, 1, "Descrição longa um.", "Trânsito em Julgado", "Questão inventada um.")
+    _oficial(ambiente, 2, "Descrição longa dois.", "Trânsito em Julgado", "Q.")
+    _oficial(ambiente, 4, "Descrição longa quatro.", "Cancelado", "Questão inventada quatro.")
+    _oficial(ambiente, 5, "Descrição longa cinco.", "Trânsito em Julgado", "Q.")
+    servico.itens[5]["tese"] = "x" * 4000  # cortada: não entra
+    _falha_no_stf(conexao)
+    resultado = fonte.coletar(conexao, pasta, cliente)
+    linhas = {d["external_id"]: d for d in exportacao.linhas_canonicas(conexao, pasta)}
+    um = linhas["STF:TEMA_RG:1"]
+    assert (um["texto"], um["texto_tipo"]) == ("Tese inventada um.", "TESE")
+    assert um["origem"]["fonte_id"] == fonte.FONTE_ID and um["conta_como_vinculante"] is True
+    assert [v["texto_tipo"] for v in um["versoes"]] == ["QUESTAO", "TESE"]
+    dois = linhas["STF:TEMA_RG:2"]  # repercussão geral negada
+    assert dois["texto_tipo"] == "TESE" and dois["conta_como_vinculante"] is False
+    assert linhas["STF:TEMA_RG:4"]["texto_tipo"] == "QUESTAO"  # cancelado nos dois lados
+    assert linhas["STF:TEMA_RG:5"]["texto_tipo"] == "QUESTAO"
+    assert set(resultado["a_conferir"]) == {"STF:TEMA_RG:5"}
+    antes = _tipos(conexao)
+    fonte.coletar(conexao, pasta, cliente)
+    assert _tipos(conexao) == antes
+    servico.itens[1]["tese"] = "Tese inventada um, revista."  # segue o Pangea/BNP até o STF voltar
+    assert fonte.coletar(conexao, pasta, cliente)["contagens"]["versoes_novas"] == 1
+
+
+def test_reler_as_respostas_guardadas_nao_acessa_o_site(ambiente: Ambiente) -> None:
+    conexao, pasta, servico, cliente = ambiente
+    with pytest.raises(fonte.FonteInvalida, match="não há leitura completa"):
+        fonte.reler_guardadas(conexao, pasta)
+    fonte.coletar(conexao, pasta, cliente)
+    lido_em = qualidade._reserva(conexao)
+    _oficial(ambiente, 1, "Descrição longa um.", "Trânsito em Julgado", "Questão inventada um.")
+    servico.pedidos.clear()
+    resultado = fonte.reler_guardadas(conexao, pasta)
+    assert servico.pedidos == []
+    assert resultado["leitura"] == "guardadas" and resultado["contagens"]["versoes_novas"] == 1
+    depois = qualidade._reserva(conexao)
+    assert lido_em is not None and depois is not None and depois["lido_em"] == lido_em["lido_em"]
+    # não vale como presença: a próxima coleta compara com a última leitura do site
+    del servico.itens[6]
+    fonte.coletar(conexao, pasta, cliente)
+    assert _tipos(conexao)["DESAPARECIMENTO"] == 1
 
 
 def test_segunda_leitura_nao_grava_nada(ambiente: Ambiente) -> None:
