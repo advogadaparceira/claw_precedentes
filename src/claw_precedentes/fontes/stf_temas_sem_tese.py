@@ -277,7 +277,7 @@ def coletar(
             execucao.ponto(conexao, exec_id, MODULO, FONTE_ID, dict(contagens), f"tema {parou}")
         vistos = {tema.numero for tema, _, _, _ in lidos} | set(faltas)
         for numero in sorted(set(saltos) & no_banco - vistos):
-            registro.anotar_presenca(exec_id, formar(TRIBUNAL, ESPECIE, str(numero)))
+            registro.anotar_presenca(exec_id, formar(TRIBUNAL, ESPECIE, str(numero)), visto=False)
             contagens["fora_do_grupo"] += 1
         for tema, salto_id, captura_id, url in lidos:
             numero = tema.numero

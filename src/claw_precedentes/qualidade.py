@@ -21,10 +21,12 @@ from typing import Any
 from claw_precedentes import classificacao
 from claw_precedentes.coleta.captura import falha_guardada
 from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
+from claw_precedentes.fontes import pangea_bnp
 from claw_precedentes.fontes.stf_paginas_sumulas import FONTES_EM_RODIZIO
 
 DIAS_SEM_COLETA = 14
 DIAS_SEM_RELEITURA = 180
+RESERVA_DO_STF = pangea_bnp.FONTE_ID
 MINIMO_DO_TRIBUNAL = 200
 AREA_RARA = 0.01
 MAX_SUSPEITOS = 20
@@ -86,6 +88,7 @@ def _fontes(
         if da_fonte and da_fonte[-1]["fase"] != "CONCLUIDA":
             pagina = falha_guardada(pasta_dados, fonte_id, da_fonte[-1]["inicio"])
             falha = {**ficha, "motivo": da_fonte[-1]["erro"], "pagina_guardada": pagina}
+            falha["acompanhada_desde"] = _acompanhada(execucoes, fonte_id, agora)
             com_falha.append(falha)
         if dias is None or dias > DIAS_SEM_COLETA:
             paradas.append(ficha)
@@ -112,6 +115,42 @@ def _rodizio(
             data = str(linha[0] or linha[1])
             casos.append({"fonte_id": fonte_id, "desde": data, "dias": _dias(data, agora)})
     return casos
+
+
+def _acompanhada(
+    execucoes: dict[str, list[dict[str, Any]]], fonte_id: str, agora: datetime
+) -> str | None:
+    """Data em que o site do STF parou de responder, se o Pangea/BNP a cobre desde então."""
+    if fonte_id not in pangea_bnp.FONTES_OFICIAIS:
+        return None
+    reserva = [e for e in execucoes.get(RESERVA_DO_STF, []) if e["fase"] == "CONCLUIDA"]
+    desde: str | None = None
+    for execucao in execucoes[fonte_id]:
+        if execucao["fase"] == "CONCLUIDA":
+            desde = None
+        elif desde is None:
+            desde = execucao["inicio"]
+    if not reserva or desde is None or reserva[-1]["fim"] < desde:
+        return None
+    return desde if _dias(reserva[-1]["fim"], agora) <= DIAS_SEM_COLETA else None
+
+
+def _reserva(conexao: sqlite3.Connection) -> dict[str, Any] | None:
+    """Última leitura completa do Pangea/BNP: data e temas a conferir com o site do STF."""
+    linha = conexao.execute(
+        "SELECT criado_em, json_extract(contagens_json, '$.a_conferir') AS a_conferir,"
+        " json_extract(contagens_json, '$.atualizacao_mais_nova') AS mais_nova"
+        " FROM execucao_evento WHERE fonte_id = ? AND fase = 'CONCLUIDA'"
+        " AND json_extract(contagens_json, '$.leitura') = 'completa' ORDER BY id DESC LIMIT 1",
+        (RESERVA_DO_STF,),
+    ).fetchone()
+    if linha is None:
+        return None
+    return {
+        "lido_em": linha["criado_em"],
+        "atualizacao_mais_nova": linha["mais_nova"],
+        "a_conferir": json.loads(linha["a_conferir"]),
+    }
 
 
 def _sem_fim(conexao: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -233,6 +272,10 @@ def _pontos(dados: dict[str, Any], anterior: dict[str, Any] | None) -> list[str]
     if n := sum(f["dias"] > DIAS_SEM_RELEITURA for f in dados["rodizio"]):
         fontes = _plural(n, "fonte", "fontes")
         pontos.append(f"{fontes} com página sem releitura há mais de {DIAS_SEM_RELEITURA} dias")
+    antes_bnp = ((anterior or {}).get("pangea_bnp") or {}).get("a_conferir", {})
+    if n := len(set((dados["pangea_bnp"] or {}).get("a_conferir", {})) - set(antes_bnp)):
+        temas = _plural(n, "tema novo", "temas novos")
+        pontos.append(f"{temas} do STF a conferir com o Pangea/BNP")
     if n := len(dados["sem_origem"]):
         pontos.append(_plural(n, "registro sem origem completa", "registros sem origem completa"))
     ia = dados["classificacao"]
@@ -287,6 +330,7 @@ def medir(
         "fontes_com_falha": com_falha,
         "fontes_paradas": paradas,
         "rodizio": _rodizio(conexao, fontes, agora),
+        "pangea_bnp": _reserva(conexao),
         "sem_origem": [
             linha["external_id"]
             for linha in linhas_canonicas(conexao, pasta_dados)
@@ -347,6 +391,18 @@ def texto(dados: dict[str, Any]) -> str:
         for f in dados["fontes_com_falha"]
         if f["pagina_guardada"]
     ]
+    linhas += [
+        f"  - {f['fonte_id']}: STF: site oficial sem acesso desde {_data(f['acompanhada_desde'])};"
+        " acompanhado pelo Pangea/BNP"
+        for f in dados["fontes_com_falha"]
+        if f["acompanhada_desde"]
+    ]
+    if reserva := dados["pangea_bnp"]:
+        temas = [ext.rsplit(":", 1)[1] for ext in reserva["a_conferir"]]
+        linhas.append(
+            f"- **Repercussão geral a conferir** (Pangea/BNP lido em {_data(reserva['lido_em'])}):"
+            f" {_alguns(temas) or 'nenhum tema'}"
+        )
     paradas = [f["fonte_id"] for f in dados["fontes_paradas"]]
     linhas.append(
         f"- **Sem coleta há mais de {DIAS_SEM_COLETA} dias:** {_alguns(paradas) or 'nenhuma'}"

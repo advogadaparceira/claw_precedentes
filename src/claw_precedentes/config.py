@@ -8,7 +8,10 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 NIVEIS_LOG = frozenset({"DEBUG", "INFO", "WARNING", "ERROR"})
-INTERVALO_MINIMO: dict[str, tuple[float, float]] = {"portal.stf.jus.br": (10.0, 15.0)}
+INTERVALO_MINIMO: dict[str, tuple[float, float]] = {
+    "portal.stf.jus.br": (10.0, 15.0),
+    "pangeabnp.pdpj.jus.br": (10.0, 15.0),
+}
 """Intervalo do código por domínio; a configuração só pode aumentar."""
 
 

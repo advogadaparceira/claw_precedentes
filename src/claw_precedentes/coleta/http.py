@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 ESPERAS_S = (1.0, 2.0, 4.0)
 MAX_REDIRECIONAMENTOS = 5
 _REDIRECIONAMENTOS = frozenset({301, 302, 303, 307, 308})
-TETO_POR_RODADA: dict[str, int] = {"portal.stf.jus.br": 200}
+TETO_POR_RODADA: dict[str, int] = {"portal.stf.jus.br": 200, "pangeabnp.pdpj.jus.br": 120}
 """Máximo de acessos por domínio numa rodada, com o ``robots.txt`` e as novas tentativas."""
 
 

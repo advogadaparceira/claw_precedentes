@@ -447,9 +447,15 @@ class ColetaSuspensa(RuntimeError):
     """A estrutura da fonte mudou e os itens caíram mais que o limite: nada é gravado."""
 
 
-def anotar_presenca(execucao_id: str, external_id: str) -> None:
-    """O enunciado continua na fonte: lido agora ou, no rodízio, só visto na lista."""
-    _MEMORIA.setdefault(execucao_id, {}).setdefault("presentes", set()).add(external_id)
+def anotar_presenca(execucao_id: str, external_id: str, visto: bool = True) -> None:
+    """O enunciado continua na fonte; ``visto=False``: não foi procurado nesta execução.
+
+    O não procurado não vira ``DESAPARECIMENTO``, mas também não conta como conferido.
+    """
+    memoria = _MEMORIA.setdefault(execucao_id, {})
+    memoria.setdefault("presentes", set()).add(external_id)
+    if not visto:
+        memoria.setdefault("nao_vistos", set()).add(external_id)
 
 
 def impressao_estrutura(estrutura: Iterable[str]) -> str:
@@ -571,6 +577,8 @@ def fechar_memoria(
         "desaparecimentos": 0,
         "reaparecimentos": 0,
     }
+    if nao_vistos := memoria.get("nao_vistos"):
+        resultado["nao_vistos"] = sorted(nao_vistos)
     if fonte_id is None or not presentes:
         return resultado
     anterior = _ultima_memoria(conexao, fonte_id)

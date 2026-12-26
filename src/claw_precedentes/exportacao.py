@@ -143,12 +143,15 @@ class _Origens:
         }
         self.conferidos: dict[str, str] = {}
         for r in conexao.execute(
-            "SELECT criado_em, json_extract(contagens_json, '$.memoria.presentes') AS presentes"
+            "SELECT criado_em, json_extract(contagens_json, '$.memoria.presentes') AS presentes,"
+            " json_extract(contagens_json, '$.memoria.nao_vistos') AS nao_vistos"
             " FROM execucao_evento WHERE fase = 'CONCLUIDA' AND modulo = 'coleta'"
             " AND presentes IS NOT NULL ORDER BY criado_em, id"
         ):
+            nao_vistos = set(json.loads(r["nao_vistos"] or "[]"))
             for external_id in json.loads(r["presentes"]):
-                self.conferidos[external_id] = r["criado_em"]
+                if external_id not in nao_vistos:
+                    self.conferidos[external_id] = r["criado_em"]
 
     def _pagina(self, fonte_id: str, campos_fonte: dict[str, Any] | None) -> str | None:
         campos = campos_fonte or {}

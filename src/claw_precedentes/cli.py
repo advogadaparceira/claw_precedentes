@@ -24,6 +24,7 @@ from claw_precedentes.coleta.http import (
 from claw_precedentes.config import Config, carregar_config
 from claw_precedentes.fontes import (
     pangea,
+    pangea_bnp,
     stf_paginas_sumulas,
     stf_repercussao_geral,
     stf_sumulas,
@@ -218,6 +219,7 @@ FONTES_STF: dict[str, Any] = {
     stf_sumulas.FONTE_ID: stf_sumulas,
     stf_repercussao_geral.FONTE_ID: stf_repercussao_geral,
     stf_temas_sem_tese.FONTE_ID: stf_temas_sem_tese,
+    pangea_bnp.FONTE_ID: pangea_bnp,
     tst_sumulas.FONTE_ID: tst_sumulas,
     tst_orientacoes_jurisprudenciais.FONTE_ID: tst_orientacoes_jurisprudenciais,
     tst_precedentes_normativos.FONTE_ID: tst_precedentes_normativos,
@@ -343,6 +345,10 @@ def _executar_coleta_stf(args: argparse.Namespace) -> int:
         print(f"itens_na_lista: {contagens['itens_na_lista']}")
     if resultado.get("leitura_mais_antiga"):
         print(f"leitura_mais_antiga: {resultado['leitura_mais_antiga']}")
+    if "leitura" in resultado:
+        print(f"leitura: {resultado['leitura']}")
+        print(f"atualizacao_mais_nova: {resultado['atualizacao_mais_nova']}")
+        print(f"a_conferir: {len(resultado.get('a_conferir', {}))}")
     if contagens.get("parou_no_teto"):
         print("parou no teto de acessos da rodada; o resto fica para a próxima")
     print(f"maior_numero: {resultado['maior_numero']}")
@@ -779,6 +785,7 @@ ORDEM_TODAS: tuple[str, ...] = (
     "stf-sumulas-vinculantes",
     "stf-temas-sem-tese",
     "stf-sumulas",
+    "pangea-bnp-stf-rg",
     "stj-precedentes-qualificados",
     "stj-sumulas-pdf",
     "tst-sumulas",
@@ -1053,6 +1060,7 @@ def montar_parser() -> argparse.ArgumentParser:
         stf_sumulas.FONTE_ID: "STF: súmulas pela página oficial",
         stf_repercussao_geral.FONTE_ID: "STF: teses de repercussão geral (JSON oficial)",
         stf_temas_sem_tese.FONTE_ID: "STF: temas de RG sem tese (página de cada tema)",
+        pangea_bnp.FONTE_ID: "STF: temas de RG pela consulta pública do Pangea/BNP, do CNJ",
         tst_sumulas.FONTE_ID: "TST: súmulas pelo Livro de Súmulas, OJs e PNs (RTF)",
         tst_orientacoes_jurisprudenciais.FONTE_ID: "TST: OJs por órgão pelo Livro (RTF)",
         tst_precedentes_normativos.FONTE_ID: "TST: precedentes normativos pelo Livro (RTF)",

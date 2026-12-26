@@ -1,0 +1,128 @@
+[
+ {
+  "highlight": {
+   "tese_snippet": "x"
+  },
+  "id": "stf-rg-1",
+  "nr": 1,
+  "orgao": "STF",
+  "processosParadigma": [
+   {
+    "classe": 1,
+    "link": "https://exemplo.invalid/p",
+    "numero": "1"
+   }
+  ],
+  "questao": "Questão inventada um.",
+  "situacao": "Há repercussão geral. Leading case: transitado em julgado",
+  "tipo": "RG",
+  "ultimaAtualizacao": "15/10/2026",
+  "tese": "Tese inventada um. "
+ },
+ {
+  "highlight": {
+   "tese_snippet": "x"
+  },
+  "id": "stf-rg-2",
+  "nr": 2,
+  "orgao": "STF",
+  "processosParadigma": [
+   {
+    "classe": 1,
+    "link": "https://exemplo.invalid/p",
+    "numero": "1"
+   }
+  ],
+  "questao": "Questão inventada dois.",
+  "situacao": "Não há repercussão geral (questão infraconstitucional). Leading case: transitado em julgado",
+  "tipo": "RG",
+  "ultimaAtualizacao": "15/10/2026",
+  "tese": "Tese inventada dois."
+ },
+ {
+  "highlight": {
+   "tese_snippet": "x"
+  },
+  "id": "stf-rg-3",
+  "nr": 3,
+  "orgao": "STF",
+  "processosParadigma": [
+   {
+    "classe": 1,
+    "link": "https://exemplo.invalid/p",
+    "numero": "1"
+   }
+  ],
+  "questao": "Questão inventada três. ",
+  "situacao": "Há repercussão geral. Leading case: afetado",
+  "tipo": "RG",
+  "ultimaAtualizacao": "17/12/2026",
+  "suspensoes": [
+   {
+    "ativa": true,
+    "dataSuspensao": "01/02/2026",
+    "descricao": "Suspensão nacional"
+   }
+  ]
+ },
+ {
+  "highlight": {
+   "tese_snippet": "x"
+  },
+  "id": "stf-rg-4",
+  "nr": 4,
+  "orgao": "STF",
+  "processosParadigma": [
+   {
+    "classe": 1,
+    "link": "https://exemplo.invalid/p",
+    "numero": "1"
+   }
+  ],
+  "questao": "Questão inventada quatro.",
+  "situacao": "Cancelado",
+  "tipo": "RG",
+  "ultimaAtualizacao": "15/10/2026",
+  "alertaSituacao": "cancelado",
+  "tese": "Em duplicidade com o Tema 1."
+ },
+ {
+  "highlight": {
+   "tese_snippet": "x"
+  },
+  "id": "stf-rg-5",
+  "nr": 5,
+  "orgao": "STF",
+  "processosParadigma": [
+   {
+    "classe": 1,
+    "link": "https://exemplo.invalid/p",
+    "numero": "1"
+   }
+  ],
+  "questao": "Questão inventada cinco.",
+  "situacao": "Há repercussão geral com reafirmação de Jurisprudência. Leading case: mérito julgado",
+  "tipo": "RG",
+  "ultimaAtualizacao": "16/10/2026",
+  "tese": "Tese inventada cinco."
+ },
+ {
+  "highlight": {
+   "tese_snippet": "x"
+  },
+  "id": "stf-rg-6",
+  "nr": 6,
+  "orgao": "STF",
+  "processosParadigma": [
+   {
+    "classe": 1,
+    "link": "https://exemplo.invalid/p",
+    "numero": "1"
+   }
+  ],
+  "questao": "Questão inventada seis.",
+  "situacao": "Repercussão geral em análise. Leading case: afetado",
+  "tipo": "RG",
+  "ultimaAtualizacao": "17/12/2026"
+ }
+]

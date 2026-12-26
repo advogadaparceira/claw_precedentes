@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from claw_precedentes import cli, registro
+from claw_precedentes import cli, exportacao, registro
 from claw_precedentes import config as modulo_config
 from claw_precedentes.banco.conexao import abrir, abrir_para_migracao
 from claw_precedentes.banco.migracoes import aplicar
@@ -135,7 +135,7 @@ def test_ordem_e_teto_na_rodada_verdadeira() -> None:
         "stf-temas-sem-tese",
         "stf-sumulas",
     )
-    assert TETO_POR_RODADA == {"portal.stf.jus.br": 200}
+    assert TETO_POR_RODADA["portal.stf.jus.br"] == 200
 
 
 def test_rodada_curta_cobre_tudo_em_19_vezes_sem_falso_desaparecimento(ambiente: Ambiente) -> None:
@@ -300,3 +300,21 @@ def test_presenca_sem_leitura_nao_cria_enunciado(ambiente: Ambiente) -> None:
     registro.anotar_presenca("x", "STF:SUMULA:1")
     registro.descartar_memoria("x")
     assert conexao.execute("SELECT COUNT(*) FROM enunciado").fetchone()[0] == 0
+
+
+def test_tema_fora_do_grupo_nao_conta_como_conferido(ambiente: Ambiente) -> None:
+    conexao, pasta, site = ambiente
+    _carga(site)
+
+    def conferidos() -> dict[str, str]:
+        linhas = exportacao.linhas_canonicas(conexao, pasta)
+        return {d["external_id"]: d["origem"]["conferido_em"] for d in linhas}
+
+    antes = conferidos()
+    _rodada(site)
+    depois = conferidos()
+    parados = {ext for ext in antes if antes[ext] == depois[ext]}
+    assert len(parados) == SEM_TESE - 40
+    assert all(ext.startswith("STF:TEMA_RG:") for ext in parados)
+    # a súmula fora do grupo foi vista na lista oficial
+    assert depois["STF:SUMULA:700"] > antes["STF:SUMULA:700"]
