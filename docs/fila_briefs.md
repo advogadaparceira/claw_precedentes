@@ -28,7 +28,8 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 22 | 039 | Repetitivos do TST na entrega e na coleta semanal, e liberação do 038 | feito (2.696 contam como vinculantes, em 10.811 enunciados; TST na rodada semanal) |
 | 23 | 038 | Troca do modelo local para o gemma4, fila de memória e nova medição da classificação | feito (gemma4 aprovado na amostra: 86% na área e 82% em público/privado) |
 | 24 | 040 | Classificação do acervo com o gemma4, fora da entrega aos outros projetos | feito (software); o acervo é terminado pela rodada semanal |
-| 25 | 041 | Rotina completa pelo software, fora do Claude Code: repetição automática, relatório de qualidade, classificação na rodada semanal e instalação com um comando | feito; a instalação do agendamento é do dono |
+| 25 | 041 | Rotina completa pelo software, fora do Claude Code: repetição automática, relatório de qualidade, classificação na rodada semanal e instalação com um comando | feito; sem agendamento, por decisão do dono (2026-12-26) |
+| 26 | 042 | STF pelo Pangea enquanto o site oficial recusar acesso, temas da TNU e áreas secundárias fora da lista | feito (TNU de volta; recusados de 176 para 92; Pangea não usado para o STF: cobre 17%, 0% e 31%) |
 | — | 026 | Nova tentativa única: TST e TSE | feito (327 enunciados do TST coletados; TSE continua bloqueado, 403) |
 | — | 032 | Pangea/BNP do CNJ | aguardando: credencial de leitura do CNJ |
 | — | 033 | Sinais de terceiros | aguardando: decisão do dono sobre as fontes |
@@ -36,6 +37,7 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 
 ## Paradas em aberto
 
+- **042, situação de dois temas da TNU:** "Julgado - Superado pelo Tema 375/TNU" (Tema 130) e "Julgado (Revisado pelo Tema 128)" (Tema 87) saem como `vigente`; autorizar `superado` e `revisado`? Detalhes em `docs/execucao/execucao_brief_042.md`.
 - **029, tipo de ato de CONTROVERSIA, PUIL e SIRDR do STJ:** o pandora_96 exige legal_case_type de lista fechada; (a) `tese` sem nível; (b) outro valor da lista; (c) só na exportação canônica. Detalhes em `docs/execucao/execucao_brief_029.md`.
 - **019, PDF em tabela de várias colunas (TJSC IRDR/IAC; TJES súmulas, IRDR e IAC; vale também para o TRF2 do 018):** o `pypdf` entrega as colunas em sequência, sem fronteira. Opções: (a) regra de extração por posição; (b) só número, processo e situação, sem texto; (c) esperar o Pangea/BNP. Detalhes em `docs/execucao/execucao_brief_019.md`.
 - **018, IRDR e IAC do TRF2:** os PDFs de controle (uma página cada) saem do `pypdf` com os campos de temas diferentes fora de ordem. Opções: (a) aprovar regra de extração por posição; (b) coletar só a tabela de IRDR suscitados, sem texto; (c) esperar o Pangea/BNP (brief 032). Detalhes em `docs/execucao/execucao_brief_018.md`.

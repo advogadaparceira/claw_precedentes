@@ -1,6 +1,6 @@
 # ESTADO ATUAL — claw_precedentes
 
-**Versão:** 11 · **Data:** 2026-12-25 · **Medido em:** 2026-12-25 (STJ temas, TST súmulas e TST repetitivos); demais fontes em 2026-12-01
+**Versão:** 12 · **Data:** 2026-12-26 · **Medido em:** 2026-12-25 e 2026-12-26 (rodada completa); STF, TRU5 e TJPB em 2026-12-01
 
 ## 1. O que o software faz
 
@@ -11,17 +11,17 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Peça | Onde está | Estado | Medição |
 |---|---|---|---|
 | Plano versão 4 | `docs/plano_claw_precedentes_v4_2026-11-28.md` | aguardando deliberação do comitê | — |
-| Briefs 001 a 031 e 035 a 041 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 584 testes, GATE VERDE |
+| Briefs 001 a 031 e 035 a 042 | `docs/briefs/` | executados (007 encerrado na fase 1; 018 e 019 com parada: PDF em tabela) | 595 testes, GATE VERDE |
 | Banco append-only | `src/claw_precedentes/banco/` | pronto | — |
 | Contrato do identificador | `docs/contrato_identificador_v1.md` | versão 1.1 | — |
 | Memória dos sites (brief 027) | `registro.py`: `conferir_estrutura`, `fechar_memoria` | pronto em todas as fontes | 2 rodadas reais, 0 eventos falsos |
 | Comando `situacao` (brief 028) | `src/claw_precedentes/situacao.py` | pronto, só leitura | JSON em `dados/relatorios/` |
 | Conclusões da leitura (briefs 035 e 037) | `src/claw_precedentes/leitura.py`; `vocabularios/textos_sem_tese.json` | pronto; calculado na leitura, sem alterar o banco | 488 temas com repercussão geral negada; 50 textos sem tese em vigor; 1 tese superada no texto; 10 enunciados com item cancelado |
-| Classificação por IA (briefs 031, 038, 040 e 041) | `classificacao.py`, `ia/`; `classificar amostra \| acervo [--maximo N]`; `scripts/provar_gemma4.py` | pronto; só no banco, fora da entrega; o acervo é terminado pela rodada semanal | 100 enunciados: 93% na área, 92% em público/privado; 558 de 10.699 classificados |
+| Classificação por IA (briefs 031, 038 e 040 a 042) | `classificacao.py`, `ia/`; `classificar amostra \| acervo [--maximo N] \| revalidar`; `scripts/provar_gemma4.py` | pronto; só no banco, fora da entrega | 100 enunciados: 93% na área, 92% em público/privado; 10.611 de 10.704 classificados, 92 recusados duas vezes, 1 na fila |
 | Relatório de qualidade (brief 041) | `qualidade.py`; comando `qualidade`; `dados/relatorios/qualidade_*.md` | pronto | contagens iguais às do banco |
-| Exportação (briefs 029, 036, 037 e 039) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 10.811 enunciados na canônica, 2.696 contam como vinculantes; 9.849 TXT para o pandora_96 |
+| Exportação (briefs 029, 036, 037 e 039) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 10.816 enunciados na canônica, 2.698 contam como vinculantes; 9.849 TXT para o pandora_96 |
 | Cópia de segurança (brief 028) | `src/claw_precedentes/copia.py`; `copia-seguranca`, `restaurar-copia` | pronto; recusa sem `destino_copia` | prova real em pasta temporária: 9.804 arquivos conferidos |
-| Rodada semanal (briefs 030, 036 e 041) | `scripts/coleta_semanal.sh`; `scripts/agendamento.sh`; `config/launchd/…plist.exemplo` | pronto; não instalado (instalação do dono) | rodada real: 48 fontes, 0 falhas, 1h04min |
+| Rodada completa (briefs 030, 036 e 041) | `scripts/coleta_semanal.sh`; `scripts/agendamento.sh`; `config/launchd/…plist.exemplo` | pronto; rodada à mão pelo dono, sem agendamento | rodada real de 25 a 26/12: 10h41, nenhum passo com falha, 7 fontes puladas ou com falha (a TNU já corrigida) |
 | Repositório | `github.com/sidarta1975/claw_precedentes` | `main` igual a `origin/main` | — |
 
 ### Acervo coletado (coletas reais de 2026-11-30 a 2026-12-25)
@@ -109,6 +109,7 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 
 ## 5. Decisões em vigor
 
+- Sem agendamento automático: a rodada completa é feita à mão pelo dono (2026-12-26).
 - Efeito em três valores (`VINCULANTE`, `OBSERVANCIA`, `ORIENTACAO`), ao lado da escala de níveis, que não muda (2026-12-24).
 - Tese julgada do TST sem acórdão publicado não conta como vinculante (2026-12-25).
 - Tema com repercussão geral negada não sai como `vigente` nem com efeito (2026-12-25).
@@ -127,7 +128,8 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 
 - Decisões do dono listadas no anexo B do plano (2026-11-28).
 - Destino da cópia de segurança (2026-11-28): definir `destino_copia` em `config/config.toml`; o teste real de restauração no destino aguarda isso (2026-12-01).
-- Instalação da rodada semanal: `./scripts/agendamento.sh instalar`, pelo dono (2026-12-25).
+- STF: `portal.stf.jus.br` recusa o acesso desde 2026-12-25 (`robots.txt` responde 403); os dados são de 2026-12-01, e o Pangea do TRT4 cobre pouco (17%, 0% e 31%). Caminho conhecido: Pangea/BNP do CNJ, brief 032 (2026-12-26).
+- Temas 130 (superado) e 87 (revisado) da TNU saem como `vigente`: aguarda o dono (2026-12-26).
 - Tabela de situação do STJ e lista de valores de `tipoPrecedente`: preencher depois da primeira coleta real (2026-11-29).
 - Súmulas do STJ: sem fonte automática; caminhos sem contornar o bloqueio são pedido ao STJ ou Pangea/BNP (2026-11-30).
 - Repetitivos do TST: "Último Movimento" novo em IAC ou IRDR vira quebra até a tabela ser ampliada (2026-12-25).
@@ -138,7 +140,7 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 - Pendências técnicas do brief 019: TJMT (GraphQL), TJPA (portal JS), TJBA IRDR/IAC (formulário), TJMA IRDR (texto fora do HTML), TJCE IRDR (imagem) (2026-12-01).
 - Representativos de controvérsia da TRU6 e enunciados das Turmas Recursais da 6ª Região: fora do escopo do brief 018 (2026-12-01).
 - Questão dos temas da TNU, TJRJ, TJAM e TJPR: a fonte a traz separada, mas está fora da lista do brief 036 (2026-12-25).
-- Classificação do acervo: 558 de 10.699; a rodada semanal termina. Entregá-la a outro projeto depende do conjunto de referência conferido por advogado (2026-12-25).
+- Classificação do acervo: 10.611 de 10.704. Entregá-la a outro projeto depende do conjunto de referência conferido por advogado (2026-12-25).
 - Exportação (brief 029): feita, ignorando versões com REVISAO_HUMANA; parada sobre o legal_case_type de CONTROVERSIA, PUIL e SIRDR do STJ (2026-12-01).
 - Súmulas do STM: conferir as 18 com o Pangea/BNP (2026-12-01).
 - Súmulas do TSE: cobertas pelo Pangea/BNP até haver fonte oficial permitida (2026-11-30).
