@@ -42,6 +42,7 @@ Define como o Claude App e o Claude Code agem neste projeto. O produto está des
 10. Todo texto é tratado por inteiro.
 11. O banco não depende de nenhum consumidor.
 12. Tipo de ato e hierarquia vêm da fonte por tabela fixa, nunca por inferência do texto.
+13. Texto de notícia serve para conferência. Não é guardado inteiro, não vira texto de enunciado e não entra em conjunto de treinamento.
 
 Cada regra tem teste automatizado. Brief que contrarie uma regra para e reporta, não implementa.
 
@@ -55,7 +56,7 @@ Cada regra tem teste automatizado. Brief que contrarie uma regra para e reporta,
 - Vocabulários ficam em arquivos, não em código (`src/claw_precedentes/vocabularios/`).
 - Nenhum dado real, caminho absoluto de máquina ou segredo no repositório. Os testes usam dados sintéticos. Um teste de guarda garante isso. Única exceção: a cópia exata de `porteiro_cliente.py`, conferida pelo sha256 registrado em `VERSOES_COPIADAS.toml`.
 - Dados (banco, originais, TXT) ficam em `dados/`, fora do git.
-- IA local só pelo módulo de classificação, sempre com consulta ao `porteiro` antes de cada lote (`~/github/porteiro_local/docs/INTEGRACAO.md`). Os briefs 001 a 023 não usam IA.
+- IA local usada por dois módulos, classificação e verificação, sempre com consulta ao `porteiro` antes de cada lote (`~/github/porteiro_local/docs/INTEGRACAO.md`). Os briefs 001 a 023 não usam IA.
 
 ## 6. Briefs
 

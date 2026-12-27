@@ -47,7 +47,7 @@ A divisão de trabalho é clara:
 | Precedentes persuasivos: súmulas dos demais tribunais, orientações jurisprudenciais, enunciados de turmas de uniformização | Processos em segredo de justiça |
 | Situação de cada enunciado ao longo do tempo, incluindo suspensão e modulação | Escrita, resumo ou alteração de texto jurídico por IA |
 | Ligações entre enunciados declaradas pela fonte: cancela, revisa, supera, converte | Parágrafos, vetores, busca, respostas com citação, jurimetria: papel dos consumidores |
-| Notícias, boletins e revistas como sinal: título, data e link | Texto integral de notícias e de publicações de terceiros |
+| Notícias, boletins e revistas como sinal e como fonte de verificação: título, veículo, data, link, campos lidos e a tese citada entre aspas (brief 046) | Texto integral de notícias e de publicações de terceiros |
 | | Banco geral de processos do CNJ (Datajud) |
 
 ## 5. Fontes e hierarquia
@@ -57,7 +57,7 @@ A divisão de trabalho é clara:
 | **Página oficial do enunciado no site do tribunal** | Fonte de maior confiabilidade. Prevalece em divergência | Leitura de páginas públicas (seção 12) |
 | **Dados abertos do próprio tribunal** (STJ: "Precedentes qualificados", CSV; STF: Corte Aberta, CSV) | Forma preferencial de coletar o conteúdo do tribunal | Download direto |
 | **Pangea/BNP, do CNJ** | Solução inicial para todos os tribunais e, depois, uma das fontes de conferência | Canal oficial com credencial de leitura. Até ela chegar, só teste de viabilidade pela consulta pública |
-| **Notícias, boletins e revistas** | Sinal de novidade: o sistema vai buscar o enunciado na página oficial | Só título, data e link |
+| **Notícias, boletins e revistas** | Sinal de novidade e fonte de verificação do que está guardado: o código compara, e o enunciado continua vindo de documento oficial (brief 046) | A página é lida inteira e não é guardada; ficam título, veículo, data, link, impressão digital, campos lidos e a tese citada |
 
 **Regra de divergência.** "Site do tribunal" significa a página oficial do enunciado, nunca notícia. Se texto ou situação divergirem entre o Pangea/BNP e essa página, vale a página. A divergência vira evento, com as duas versões guardadas.
 
@@ -244,9 +244,9 @@ Os grupos são trabalhados na ordem da etapa 4, cada site pela etapa-padrão.
 
 ### Etapa 6. Sinais de terceiros
 
-Revistas e portais especializados, só como sinal de descoberta.
+Revistas e portais especializados, como sinal de descoberta e como fonte de verificação do que o banco já tem (brief 046). A IA local lê a página e o código compara. A notícia nunca vira texto de enunciado.
 
-**Concluída quando** as fontes escolhidas geram sinais e cada sinal leva a uma consulta à página oficial.
+**Concluída quando** as fontes escolhidas geram sinais, cada sinal leva a uma consulta à página oficial e cada conferência fica registrada como confirmada, lacuna, divergência ou "não serve".
 
 ## 10. Etapa-padrão de cada site
 

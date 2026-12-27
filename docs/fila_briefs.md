@@ -33,7 +33,7 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 27 | 043 | STF com poucos acessos por rodada e situação dos temas 87 e 130 da TNU | feito (cerca de 149 acessos por rodada; temas corrigidos; o STF ainda responde 403) |
 | 28 | 044 | STF e lacunas pela consulta pública do Pangea/BNP do CNJ, sem credencial | feito (repercussão geral pelo Pangea/BNP, 55 temas novos; súmulas e vinculantes não passaram: 61% e 68% de textos iguais); perguntas ao dono abaixo |
 | 29 | 045 | Tribunais que faltam no banco, pelo Pangea/BNP, e teses do STF que o programa não leu (Temas 1444 e 392) | feito (13 teses do STF; 501 súmulas e IAC de 16 tribunais; 2.782 contam como vinculantes), com parada: 612 IRDR, com 90,0% de textos iguais |
-| 30 | 046 | Verificação do acervo pelas notícias e boletins, com a IA local, e lacunas fechadas com documento oficial | em execução |
+| 30 | 046 | Verificação do acervo pelas notícias e boletins, com a IA local, e lacunas fechadas com documento oficial | feito, com o passo **desligado**: a leitura das notícias acertou 93,8% dos campos, e o mínimo é 95%; nada gravado no banco; pergunta ao dono abaixo |
 | — | 026 | Nova tentativa única: TST e TSE | feito (327 enunciados do TST coletados; TSE continua bloqueado, 403) |
 | — | 032 | Pangea/BNP do CNJ | substituído pelo 044 |
 | — | 033 | Sinais de terceiros | substituído pelo 046 |
@@ -43,3 +43,4 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 
 - **029, tipo de ato de CONTROVERSIA, PUIL e SIRDR do STJ:** o pandora_96 exige legal_case_type de lista fechada; (a) `tese` sem nível; (b) outro valor da lista; (c) só na exportação canônica. Detalhes em `docs/execucao/execucao_brief_029.md`.
 - **045, 612 IRDR de 19 tribunais (inclui os IRDR do TRF2, do TJSC e do TJES, das paradas 018 e 019):** só 90,0% dos textos do Pangea/BNP são iguais aos oficiais; há até tese com sentido oposto (TJPR 45). Opções: (a) não coletar; (b) só número, situação e questão, sem contar como vinculante; (c) tese com a marca "a conferir", sem contar como vinculante. Recomendação: (b). Detalhes em `docs/execucao/execucao_brief_045.md`.
+- **046, verificação pelas notícias, desligada:** a leitura pela IA não chegou a 95%. Opções: (a) ligar só os boletins de tribunais, lidos sem IA, depois de medir o acerto deles em separado; (b) novo brief para corrigir a leitura das notícias; (c) deixar desligada. Recomendação: (a). Detalhes em `docs/execucao/execucao_brief_046.md`.
