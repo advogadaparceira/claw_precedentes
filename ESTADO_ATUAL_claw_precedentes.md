@@ -1,6 +1,6 @@
 # ESTADO ATUAL — claw_precedentes
 
-**Versão:** 16 · **Data:** 2026-12-27 · **Medido em:** 2026-12-25 e 2026-12-26 (rodada completa); súmulas do STF, TRU5 e TJPB em 2026-12-01
+**Versão:** 17 · **Data:** 2026-12-27 · **Medido em:** 2026-12-25 e 2026-12-26 (rodada completa); súmulas do STF, TRU5 e TJPB em 2026-12-01
 
 ## 1. O que o software faz
 
@@ -11,7 +11,7 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Peça | Onde está | Estado | Medição |
 |---|---|---|---|
 | Plano versão 4 | `docs/plano_claw_precedentes_v4_2026-11-28.md` | aguardando deliberação do comitê | — |
-| Briefs 001 a 031 e 035 a 046 | `docs/briefs/` | executados (007 encerrado na fase 1; 045 com parada: IRDR pelo Pangea/BNP) | 766 testes, GATE VERDE |
+| Briefs 001 a 031, 035 a 046 e 048 | `docs/briefs/` | executados (007 encerrado na fase 1; 045 com parada: IRDR pelo Pangea/BNP) | 824 testes, GATE VERDE |
 | Banco append-only | `src/claw_precedentes/banco/` | pronto | — |
 | Contrato do identificador | `docs/contrato_identificador_v1.md` | versão 1.1 | — |
 | Memória dos sites (brief 027) | `registro.py`: `conferir_estrutura`, `fechar_memoria` | pronto em todas as fontes | 2 rodadas reais, 0 eventos falsos |
@@ -19,8 +19,10 @@ Coleta temas e súmulas do STJ e súmulas vinculantes, súmulas e teses de reper
 | Conclusões da leitura (briefs 035 e 037) | `src/claw_precedentes/leitura.py`; `vocabularios/textos_sem_tese.json` | pronto; calculado na leitura, sem alterar o banco | 488 temas com repercussão geral negada; 50 textos sem tese em vigor; 1 tese superada no texto; 10 enunciados com item cancelado |
 | Classificação por IA (briefs 031, 038 e 040 a 042) | `classificacao.py`, `ia/`; `classificar amostra \| acervo [--maximo N] \| revalidar`; `scripts/provar_gemma4.py` | pronto; só no banco, fora da entrega | 100 enunciados: 93% na área, 92% em público/privado; 10.611 de 10.759 classificados, 92 recusados duas vezes; 558 textos na fila depois do brief 045 |
 | Verificação pelas notícias e boletins (brief 046) | `verificacao/`; `verificar [--so ENUNCIADO]`; `vocabularios/fontes_de_verificacao.json` | pronto e **desligado na rodada**; nada gravado no banco | extração 93,8% (mínimo 95%): não passou; erros plantados: 89 de 90 lacunas, 87 de 90 erros, 2 alarmes em 180; análise pela IA: 1 de 2 avisos certo |
+| Planilha de repercussão geral do STF (brief 048) | `fontes/stf_planilha_rg.py`; `coletar stf-planilha-rg`; arquivo posto pelo dono em `dados/entrada/stf/` | pronto, na rodada | 1.511 temas; 10 teses novas; 63 temas com suspensão nacional informada |
+| Trânsito em julgado e tese contrariada (brief 048) | `efeito.py`, `leitura.py`, `ligacoes.py`; `ligar-temas`; `superados_pelo_stf.json`, `efeito_concedido.json` | pronto; calculado na leitura | 371 IRDR e IAC de 2º grau contam (eram 514); 7 teses do STJ contrariadas; 324 ligações |
 | Relatório de qualidade (brief 041) | `qualidade.py`; comando `qualidade`; `dados/relatorios/qualidade_*.md` | pronto | contagens iguais às do banco |
-| Exportação (briefs 029, 036, 037 e 039) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_1.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.1; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 11.372 enunciados na canônica, 2.782 contam como vinculantes; 9.849 TXT para o pandora_96 |
+| Exportação (briefs 029, 036, 037, 039 e 048) | `exportacao.py`, `efeito.py`; `exportar canonico [--se-mudou]`, `exportar pandora-96`; `docs/contrato_exportacao_v1_2.md`; `dados/exportacoes/ULTIMA.json` aponta o arquivo mais novo | pronto, contrato 1.2; a importação pelo pandora_96 depende da confirmação dele sobre os briefs 080 a 086 | 11.373 enunciados na canônica, 2.635 contam como vinculantes; 9.849 TXT para o pandora_96 |
 | Cópia de segurança (brief 028) | `src/claw_precedentes/copia.py`; `copia-seguranca`, `restaurar-copia` | pronto; recusa sem `destino_copia` | prova real em pasta temporária: 9.804 arquivos conferidos |
 | Rodada completa (briefs 030, 036 e 041) | `scripts/coleta_semanal.sh`; `scripts/agendamento.sh`; `config/launchd/…plist.exemplo` | pronto; rodada à mão pelo dono, sem agendamento | rodada real de 25 a 26/12: 10h41, nenhum passo com falha, 7 fontes puladas ou com falha (a TNU já corrigida) |
 | Repositório | `github.com/sidarta1975/claw_precedentes` | `main` igual a `origin/main` | — |
@@ -113,6 +115,9 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 
 ## 5. Decisões em vigor
 
+- IRDR e IAC de 2º grau só vinculam com trânsito em julgado ou decisão expressa que dê força vinculante ao acórdão (2026-12-27).
+- Tese do STJ contrariada pelo STF não conta como vinculante; a lista é aprovada pelo dono (2026-12-27).
+- A planilha do STF é exportada à mão pelo dono; o programa só a lê (2026-12-27).
 - Notícia e boletim servem para conferir, nunca viram texto de enunciado; tese só entra por documento oficial com tribunal, processo, relator e data (2026-12-26).
 - STF: no máximo 200 acessos por rodada; súmulas e temas sem tese em rodízio de 40; `--completo` só à mão (2026-12-26).
 - Pangea/BNP: só entra a espécie com 95% ou mais de textos iguais aos oficiais (2026-12-26).
@@ -137,10 +142,12 @@ Fila de briefs em `docs/fila_briefs.md` (briefs 013 a 033), processada em modo a
 - Decisões do dono listadas no anexo B do plano (2026-11-28).
 - Destino da cópia de segurança (2026-11-28): definir `destino_copia` em `config/config.toml`; o teste real de restauração no destino aguarda isso (2026-12-01).
 - STF: `portal.stf.jus.br` recusa o acesso desde 2026-12-25 (`robots.txt` responde 403); a repercussão geral é acompanhada pelo Pangea/BNP; súmulas e súmulas vinculantes são de 2026-12-01 e não têm fonte reserva (2026-12-26).
-- STF: tema 63 a conferir com o site oficial; a leitura da página de andamento, onde ficam as teses recentes, ainda não foi provada com a página real (o site responde 403); a Súmula 131 do site repete o texto da 130 (2026-12-26).
+- STF: tema 63 com fontes do próprio STF divergentes, mantido; temas 155, 309, 533, 858, 1071 e 1412 com a publicação do acórdão a conferir (2026-12-27); a leitura da página de andamento, onde ficam as teses recentes, ainda não foi provada com a página real (o site responde 403); a Súmula 131 do site repete o texto da 130 (2026-12-26).
 - Lacunas: 612 IRDR no Pangea/BNP, com 90,0% de textos iguais; aguarda o dono (brief 045, 2026-12-26). Fora do brief: 82 súmulas e 17 IAC do TJPR e 8 IAC do TJMG.
 - Verificação pelas notícias: desligada; aguarda o dono: ligar só os boletins (recomendado), corrigir a leitura das notícias ou deixar assim (brief 046, 2026-12-27).
-- 13 temas do STF julgados e sem tese: 11 têm a tese em notícia ou boletim, "a conferir"; 266 e 1507 seguem sem fonte; Tema 1308 com duas datas de publicação, 18/08 e 17/11/2026 (brief 046, 2026-12-27).
+- Oito repetitivos do STJ que também parecem contrariados pelo STF (4, 18, 303, 304, 313, 340, 491 e 492): aguardam o dono (brief 048, 2026-12-27).
+- `pet_sint` só olha `situacao.convertida`; precisa usar `conta_como_vinculante` (brief 048, 2026-12-27).
+- Temas 266, 950, 1348 e 1507 do STF: julgados, sem tese na planilha; ficam para a regra das duas fontes (brief 047, 2026-12-27).
 - Boletim do TJBA não informa o relator, e por isso a tese dele não é usada (brief 046, 2026-12-27).
 - IRDR 19 e 23 do TJBA: achados pelo boletim; o banco não os tem (2026-12-27).
 - 38 textos do Pangea/BNP com problema, não usados; a lista sai no relatório de qualidade (2026-12-26).

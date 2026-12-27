@@ -55,7 +55,7 @@ A divisão de trabalho é clara:
 | Fonte | Papel | Acesso |
 |---|---|---|
 | **Página oficial do enunciado no site do tribunal** | Fonte de maior confiabilidade. Prevalece em divergência | Leitura de páginas públicas (seção 12) |
-| **Dados abertos do próprio tribunal** (STJ: "Precedentes qualificados", CSV; STF: Corte Aberta, CSV) | Forma preferencial de coletar o conteúdo do tribunal | Download direto |
+| **Dados abertos do próprio tribunal** (STJ: "Precedentes qualificados", CSV; STF: Corte Aberta, planilha de repercussão geral) | Forma preferencial de coletar o conteúdo do tribunal | Download direto; no STF, a planilha é exportada à mão pelo dono e lida pelo programa |
 | **Pangea/BNP, do CNJ** | Solução inicial para todos os tribunais e, depois, uma das fontes de conferência | Canal oficial com credencial de leitura. Até ela chegar, só teste de viabilidade pela consulta pública |
 | **Notícias, boletins e revistas** | Sinal de novidade e fonte de verificação do que está guardado: o código compara, e o enunciado continua vindo de documento oficial (brief 046) | A página é lida inteira e não é guardada; ficam título, veículo, data, link, impressão digital, campos lidos e a tese citada |
 

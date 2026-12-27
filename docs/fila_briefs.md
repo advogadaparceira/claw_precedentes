@@ -34,6 +34,8 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 28 | 044 | STF e lacunas pela consulta pública do Pangea/BNP do CNJ, sem credencial | feito (repercussão geral pelo Pangea/BNP, 55 temas novos; súmulas e vinculantes não passaram: 61% e 68% de textos iguais); perguntas ao dono abaixo |
 | 29 | 045 | Tribunais que faltam no banco, pelo Pangea/BNP, e teses do STF que o programa não leu (Temas 1444 e 392) | feito (13 teses do STF; 501 súmulas e IAC de 16 tribunais; 2.782 contam como vinculantes), com parada: 612 IRDR, com 90,0% de textos iguais |
 | 30 | 046 | Verificação do acervo pelas notícias e boletins, com a IA local, e lacunas fechadas com documento oficial | feito, com o passo **desligado**: a leitura das notícias acertou 93,8% dos campos, e o mínimo é 95%; nada gravado no banco; pergunta ao dono abaixo |
+| 31 | 048 | Planilha oficial do STF, trânsito em julgado no segundo grau, teses do STJ contrariadas pelo STF e casos conferidos pelo dono | feito (vinculantes: de 2.782 para 2.635); para o dono: oito pares do STJ e do STF que também parecem contrários (seção 5 do relatório) e ajuste no `pet_sint` |
+| 32 | 047 | Boletins de tribunais na rodada, notícias só para tema já julgado, tese confirmada por duas fontes, IRDR sem tese e tipo de ato do STJ | em execução (aprovado em 2026-12-27); com a planilha do STF, a regra das duas fontes fica só para os temas 266, 950, 1348 e 1507 |
 | — | 026 | Nova tentativa única: TST e TSE | feito (327 enunciados do TST coletados; TSE continua bloqueado, 403) |
 | — | 032 | Pangea/BNP do CNJ | substituído pelo 044 |
 | — | 033 | Sinais de terceiros | substituído pelo 046 |
