@@ -21,6 +21,8 @@ from claw_precedentes.padronizacao import impressao, padronizar
 from claw_precedentes.vocabulario import converter_situacao, familia_do_tribunal, ler_json
 
 FERRAMENTA = "registro"
+PREFIXO_COPIA = "copia-"
+"""Fontes de acórdão achado fora da coleta (brief 046): valem até a fonte oficial trazer o texto."""
 PREFIXO_RESERVA = "pangea-bnp-"
 """Fontes de reserva: o texto da fonte oficial entra como versão nova mesmo que seja igual."""
 
@@ -306,7 +308,7 @@ def registrar_sem_texto(
 
 def e_reserva(fonte_id: str | None) -> bool:
     """A fonte só vale enquanto a página oficial do tribunal não mostra o mesmo enunciado."""
-    return (fonte_id or "").startswith(PREFIXO_RESERVA)
+    return (fonte_id or "").startswith((PREFIXO_RESERVA, PREFIXO_COPIA))
 
 
 def fonte_do_texto(conexao: sqlite3.Connection, external_id: str) -> str | None:
@@ -321,6 +323,23 @@ def fonte_do_texto(conexao: sqlite3.Connection, external_id: str) -> str | None:
 
 def _oficial_sobre_reserva(conexao: sqlite3.Connection, ext: str, fonte_id: str) -> bool:
     return not e_reserva(fonte_id) and e_reserva(fonte_do_texto(conexao, ext))
+
+
+def _tese_de_copia(
+    conexao: sqlite3.Connection,
+    ext: str,
+    fonte_id: str,
+    versao: sqlite3.Row | None,
+    texto_tipo: str,
+    sha: str,
+) -> str | None:
+    """Fonte da cópia de acórdão cuja tese a fonte oficial agora mostra diferente."""
+    if versao is None or e_reserva(fonte_id) or texto_tipo != "TESE":
+        return None
+    anterior = fonte_do_texto(conexao, ext) or ""
+    return (
+        anterior if anterior.startswith(PREFIXO_COPIA) and versao["sha256_texto"] != sha else None
+    )
 
 
 def registrar_versao(
@@ -341,6 +360,7 @@ def registrar_versao(
     ext = enunciado.external_id
     existente = mais_recente(conexao, "enunciado", "external_id", ext)
     versao = mais_recente(conexao, "versao_enunciado", "external_id", ext)
+    copia = _tese_de_copia(conexao, ext, enunciado.fonte_id, versao, texto_tipo, sha)
 
     if existente is None:
         conexao.execute(
@@ -405,6 +425,22 @@ def registrar_versao(
             captura_id,
         )
         resultado.eventos.append("NOVA_VERSAO_TEXTO")
+        if copia is not None:
+            gravar_evento(
+                conexao,
+                "DIVERGENCIA",
+                {
+                    "motivo": "a tese da fonte oficial difere da cópia do acórdão usada até aqui",
+                    "fonte_da_copia": copia,
+                    "sha256_copia": versao["sha256_texto"] if versao else None,
+                    "sha256_oficial": sha,
+                },
+                execucao_id,
+                ext,
+                enunciado.fonte_id,
+                captura_id,
+            )
+            resultado.eventos.append("DIVERGENCIA")
 
     anterior = ultima_situacao(conexao, ext)
     if situacao != anterior:

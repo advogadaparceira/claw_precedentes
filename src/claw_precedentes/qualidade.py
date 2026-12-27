@@ -18,11 +18,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from claw_precedentes import classificacao
+from claw_precedentes import classificacao, verificacao
 from claw_precedentes.coleta.captura import falha_guardada
 from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
 from claw_precedentes.fontes import pangea_bnp, pangea_bnp_tribunais
 from claw_precedentes.fontes.stf_paginas_sumulas import FONTES_EM_RODIZIO
+from claw_precedentes.verificacao.rodada import situacao_das_conferencias
 
 DIAS_SEM_COLETA = 14
 DIAS_SEM_RELEITURA = 180
@@ -169,6 +170,18 @@ def _reserva_dos_tribunais(conexao: sqlite3.Connection) -> dict[str, str]:
     return a_conferir
 
 
+def _verificacao(conexao: sqlite3.Connection) -> dict[str, Any]:
+    """Conferência pelas notícias (brief 046): totais, links a olhar e a última execução."""
+    execucoes = _execucoes(conexao, verificacao.MODULO).get("acervo", [])
+    ultima = execucoes[-1] if execucoes else None
+    return {
+        **situacao_das_conferencias(conexao),
+        "ligada": verificacao.LIGADA,
+        "ultima_execucao": ultima
+        and {c: ultima[c] for c in ("inicio", "fase", "erro", "contagens") if c in ultima},
+    }
+
+
 def _sem_fim(conexao: sqlite3.Connection) -> list[dict[str, Any]]:
     return [
         {
@@ -177,7 +190,7 @@ def _sem_fim(conexao: sqlite3.Connection) -> list[dict[str, Any]]:
             "fonte_id": fonte,
             "inicio": e["inicio"],
         }
-        for modulo in ("coleta", "classificacao")
+        for modulo in ("coleta", "classificacao", verificacao.MODULO)
         for fonte, lista in _execucoes(conexao, modulo).items()
         for e in lista
         if e["fase"] is None
@@ -298,6 +311,15 @@ def _pontos(dados: dict[str, Any], anterior: dict[str, Any] | None) -> list[str]
         pontos.append(f"{textos} com problema no Pangea/BNP, fora do STF")
     if n := len(dados["sem_origem"]):
         pontos.append(_plural(n, "registro sem origem completa", "registros sem origem completa"))
+    conferidos, antes = dados["verificacao"], (anterior or {}).get("verificacao", {})
+    for campo, um, varios in (
+        ("lacunas_abertas", "lacuna nova apontada", "lacunas novas apontadas"),
+        ("divergencias", "divergência nova apontada", "divergências novas apontadas"),
+    ):
+        if n := len(set(conferidos[campo]) - set(antes.get(campo, {}))):
+            pontos.append(_plural(n, um, varios) + " pelas notícias")
+    if (ultima := conferidos["ultima_execucao"]) and ultima["fase"] != "CONCLUIDA":
+        pontos.append(f"a última verificação não terminou: {ultima['erro']}")
     ia = dados["classificacao"]
     if n := ia["na_fila"] + ia["na_fila_da_segunda_tentativa"]:
         pontos.append(_plural(n, "texto ainda sem classificação", "textos ainda sem classificação"))
@@ -358,6 +380,7 @@ def medir(
             if not all((linha["origem"] or {}).get(campo) for campo in ORIGEM_OBRIGATORIA)
         ],
         "execucoes_sem_fim": _sem_fim(conexao),
+        "verificacao": _verificacao(conexao),
         "classificacao": _classificacao(conexao, pasta_dados, modelo),
     }
     dados["pontos"] = _pontos(dados, anterior)
@@ -381,6 +404,32 @@ def _por_cento(parte: int, todo: int) -> str:
 
 def _data(momento: str | None) -> str:
     return (em_brasilia(momento) or "nunca")[:16]
+
+
+def _linhas_da_verificacao(conferidos: dict[str, Any]) -> list[str]:
+    """Totais e links; com o passo desligado, avisa, para o zero não parecer acervo conferido."""
+    linhas = []
+    if not conferidos["ligada"]:
+        linhas.append("- **Passo desligado na rodada:** a leitura não passou na medição.")
+        if not any(conferidos[c] for c in ("confirmados", "lacunas_abertas", "divergencias")):
+            return linhas
+    fechadas = conferidos["lacunas_fechadas"]
+    linhas.append(
+        f"- **Confirmados:** {_milhar(conferidos['confirmados'])};"
+        f" **lacunas fechadas:** {_alguns(fechadas) or 'nenhuma'}"
+    )
+    for campo, nome in (("lacunas_abertas", "Lacunas abertas"), ("divergencias", "Divergências")):
+        links = [f"[{ext}]({url})" for ext, url in conferidos[campo].items()]
+        linhas.append(
+            f"- **{nome}:** {_milhar(len(links))}" + (f": {_alguns(links)}" * bool(links))
+        )
+    if so_da_pagina := conferidos["divergencias_so_da_pagina"]:
+        linhas.append(
+            f"- **Diferença só na página, com o site oficial relido:** {len(so_da_pagina)}"
+        )
+    if avisos := [f"{ext} ({o_que})" for ext, o_que in conferidos["avisos_da_ia"].items()]:
+        linhas.append(f"- **Textos que a IA mandou olhar:** {len(avisos)}: {_alguns(avisos)}")
+    return linhas
 
 
 def texto(dados: dict[str, Any]) -> str:
@@ -439,6 +488,9 @@ def texto(dados: dict[str, Any]) -> str:
     linhas.append(f"- **Sem origem completa:** {_alguns(dados['sem_origem']) or 'nenhum'}")
     sem_fim = [f"{e['fonte_id']} em {_data(e['inicio'])}" for e in dados["execucoes_sem_fim"]]
     linhas.append(f"- **Execuções interrompidas, sem registro de fim:** {_alguns(sem_fim) or '0'}")
+
+    linhas += ["", "## Conferência pelas notícias", ""]
+    linhas += _linhas_da_verificacao(dados["verificacao"])
 
     linhas += ["", "## Classificação por área", ""]
     linhas.append(f"- **Classificados:** {_milhar(ia['classificados'])} de {_milhar(ia['textos'])}")

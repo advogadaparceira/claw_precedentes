@@ -1,0 +1,53 @@
+{
+  "versao": "1.0",
+  "origem": "claw_precedentes, brief 046: acesso testado em 2026-12-26, com o identificador normal do programa",
+  "observacao": "notícia serve só para conferência; robots.txt vale a cada rodada; inicio_do_texto e fim_do_texto: o que fica fora não é da matéria; oficial: boletim de núcleo de precedentes, lido por formato fixo, sem IA",
+  "fontes": [
+    {
+      "fonte_id": "verificacao-conjur",
+      "veiculo": "Conjur",
+      "dominio": "conjur.com.br",
+      "lista": "sitemap_numerado",
+      "endereco": "https://conjur.com.br/sitemap_index.xml",
+      "padrao": "https://conjur\\.com\\.br/post-sitemap(\\d+)\\.xml",
+      "fim_do_texto": ["Compartilhar:", "Seja o primeiro a comentar"],
+      "regras_de_uso": "robots.txt com Content-Signal: search=yes, ai-train=no, use=reference; o uso daqui é referência, nunca treinamento; a busca do site responde com desafio anti-robô e não é usada"
+    },
+    {
+      "fonte_id": "verificacao-migalhas",
+      "veiculo": "Migalhas",
+      "dominio": "www.migalhas.com.br",
+      "lista": "sitemap_de_noticias",
+      "endereco": "https://www.migalhas.com.br/news-sitemap.xml",
+      "fim_do_texto": ["Patrocínio", "Apoiadores Fomentadores"],
+      "regras_de_uso": "robots.txt proíbe /conteudo e outras cinco pastas; a busca do site só funciona com JavaScript e não é usada"
+    },
+    {
+      "fonte_id": "verificacao-tst",
+      "veiculo": "TST, notícias",
+      "dominio": "www.tst.jus.br",
+      "lista": "rss",
+      "endereco": "https://www.tst.jus.br/rss",
+      "inicio_do_texto": "Visualizações\nImprimir\n",
+      "fim_do_texto": ["Leia mais:", "Esta matéria tem c", "Rodapé - Responsabilidade"],
+      "regras_de_uso": "robots.txt libera tudo"
+    },
+    {
+      "fonte_id": "verificacao-tjba",
+      "veiculo": "Informativo NUGEPNAC do TJBA",
+      "dominio": "www.tjba.jus.br",
+      "lista": "boletins",
+      "endereco": "https://www.tjba.jus.br/nugep/informativos/",
+      "padrao": "Informativo-(\\d+)-NUGEPNAC-(\\d{4})",
+      "oficial": true,
+      "fim_do_texto": [],
+      "regras_de_uso": "sem robots.txt (404)"
+    }
+  ],
+  "sem_coleta": [
+    {"veiculo": "STF, notícias", "dominio": "noticias.stf.jus.br", "em": "2026-12-26", "motivo": "robots.txt responde 403"},
+    {"veiculo": "STJ, notícias", "dominio": "www.stj.jus.br", "em": "2026-12-26", "motivo": "a lista não traz as notícias no HTML; o feed, em res.stj.jus.br, tem robots.txt 403"},
+    {"veiculo": "JOTA", "dominio": "www.jota.info", "em": "2026-12-26", "motivo": "exige login; fora por decisão do dono"}
+  ],
+  "assunto": "\\btemas?\\b|s[uú]mula|\\bteses?\\b|repercuss[aã]o|repetitiv|\\birdr\\b|\\biac\\b|precedente"
+}

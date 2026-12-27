@@ -1,9 +1,10 @@
 #!/bin/bash
-# Rodada semanal (briefs 030, 036 e 041): coleta todas as fontes; gera o arquivo dos outros
-# projetos, se houve mudança; copia o banco, se o destino estiver configurado; classifica o que
-# falta; e gera o relatório de qualidade. A falha em um passo não impede os seguintes e aparece
-# no relatório, no aviso do macOS e no código de saída. Feita para o LaunchAgent: instale e
-# inicie com scripts/agendamento.sh. Compatível com o bash 3.2 do macOS.
+# Rodada semanal (briefs 030, 036, 041 e 046): coleta todas as fontes; confere o acervo pelas
+# notícias; gera o arquivo dos outros projetos, se houve mudança; copia o banco, se o destino
+# estiver configurado; classifica o que falta; e gera o relatório de qualidade. A falha em um
+# passo não impede os seguintes e aparece no relatório, no aviso do macOS e no código de saída.
+# Feita para o LaunchAgent: instale e inicie com scripts/agendamento.sh. Compatível com o bash
+# 3.2 do macOS.
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 mkdir -p dados/logs
@@ -57,8 +58,9 @@ passo() { # nome, comando...
   [ "$interrompida" -eq 1 ] && encerrar 143 "INTERROMPIDA"
   rodar "$@"
   [ "$interrompida" -eq 1 ] && encerrar 143 "INTERROMPIDA"
-  # 5: classificação pulada porque o Ollama está fechado; o relatório avisa, e não é falha
-  if [ "$codigo" -ne 0 ] && ! { [ "$nome" = "classificação" ] && [ "$codigo" -eq 5 ]; }; then
+  # 5: passo da IA pulado porque o Ollama está fechado; o relatório avisa, e não é falha
+  if [ "$codigo" -ne 0 ] &&
+    ! { [[ "$nome" == "classificação" || "$nome" == "verificação" ]] && [ "$codigo" -eq 5 ]; }; then
     echo "FALHOU: $nome (código $codigo)"
     falhas+=("$nome")
   fi
@@ -66,6 +68,7 @@ passo() { # nome, comando...
 
 cli=(uv run python -m claw_precedentes.cli)
 passo "coleta" "${cli[@]}" coletar todas
+passo "verificação" "${cli[@]}" verificar --da-rodada
 passo "exportação" "${cli[@]}" exportar canonico --se-mudou
 uv run python -c "import sys; from claw_precedentes.config import carregar_config; sys.exit(0 if carregar_config().destino_copia else 3)"
 case $? in

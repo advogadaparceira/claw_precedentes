@@ -109,6 +109,7 @@ class Projeto:
 
 PASSOS = [
     "coletar todas",
+    "verificar --da-rodada",
     "exportar canonico --se-mudou",
     "copia-seguranca",
     "classificar acervo",
@@ -133,6 +134,7 @@ def test_rodada_na_ordem_com_aviso(projeto: Projeto) -> None:
     ("passo", "nome"),
     [
         ("coletar", "coleta"),
+        ("verificar", "verificação"),
         ("exportar", "exportação"),
         ("copia-seguranca", "cópia de segurança"),
         ("classificar", "classificação"),
@@ -143,7 +145,7 @@ def test_falha_em_um_passo_nao_impede_os_outros(projeto: Projeto, passo: str, no
     codigo, saida = projeto.rodar("coleta_semanal.sh")
     assert codigo == 1
     assert f"FALHOU: {nome} (código 2)" in saida
-    assert projeto.lido("chamadas") == [*PASSOS[:4], f"qualidade --passo-com-falha {nome}"]
+    assert projeto.lido("chamadas") == [*PASSOS[:5], f"qualidade --passo-com-falha {nome}"]
 
 
 def test_falha_no_relatorio_aparece_no_aviso(projeto: Projeto) -> None:
@@ -155,6 +157,7 @@ def test_falha_no_relatorio_aparece_no_aviso(projeto: Projeto) -> None:
 
 def test_ollama_fechado_e_copia_sem_destino_nao_sao_falha(projeto: Projeto) -> None:
     projeto.sai("classificar", 5)
+    projeto.sai("verificar", 5)
     projeto.sai("config", 3)
     codigo, saida = projeto.rodar("coleta_semanal.sh")
     assert codigo == 0
@@ -174,7 +177,7 @@ def test_trava_e_interrupcao(projeto: Projeto) -> None:
     finally:
         primeira.kill()
         primeira.communicate()
-    assert projeto.lido("chamadas") == [*PASSOS[:4], "terminou classificar"]
+    assert projeto.lido("chamadas") == [*PASSOS[:5], "terminou classificar"]
     estado = projeto.agendar("estado")[1]
     assert "INTERROMPIDA" in estado and "código 143" in estado
     # a trava sumiu com o processo: a próxima rodada começa

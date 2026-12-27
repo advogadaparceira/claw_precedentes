@@ -11,6 +11,9 @@ NIVEIS_LOG = frozenset({"DEBUG", "INFO", "WARNING", "ERROR"})
 INTERVALO_MINIMO: dict[str, tuple[float, float]] = {
     "portal.stf.jus.br": (10.0, 15.0),
     "pangeabnp.pdpj.jus.br": (10.0, 15.0),
+    "conjur.com.br": (10.0, 15.0),
+    "www.migalhas.com.br": (10.0, 15.0),
+    "arq.migalhas.com.br": (10.0, 15.0),
 }
 """Intervalo do código por domínio; a configuração só pode aumentar."""
 
