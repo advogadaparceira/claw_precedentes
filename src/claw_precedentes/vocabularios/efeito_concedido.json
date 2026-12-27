@@ -1,0 +1,6 @@
+{
+  "versao": "1.0",
+  "origem": "claw_precedentes, brief 048; regra do dono de 2026-12-27: IRDR e IAC de TJ, TRF e TRT só vinculam depois do trânsito em julgado ou com decisão interlocutória expressa que dê força vinculante ao acórdão",
+  "observacao": "cada entrada guarda external_id, processo, data (AAAA-MM-DD), link e trecho da decisão; começa vazio; nada entra sem a decisão lida",
+  "entradas": []
+}

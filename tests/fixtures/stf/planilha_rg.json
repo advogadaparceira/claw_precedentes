@@ -1,0 +1,12 @@
+{
+  "observacao": "planilha inventada, com as colunas da que o painel do STF exporta; '-' é a célula vazia",
+  "temas": [
+    {"Número tema": "1", "Título tema": "Questão um.", "Descrição tema": "Discute-se a questão um.", "Tese": "Tese um, com item:_x000D_\n1. primeiro item._x000D_\n2. segundo item.", "Situação repercussão geral": "RG reconhecida - mérito julgado", "Situação Processo Paradigma": "Trânsito em Julgado"},
+    {"Número tema": "2", "Título tema": "Questão dois.", "Descrição tema": "Discute-se a questão dois.", "Situação repercussão geral": "RG reconhecida - mérito julgado", "Situação Processo Paradigma": "Acórdão de mérito publicado", "Decisão julgamento tema": "Decisão: O Tribunal negou provimento. Foi fixada a seguinte tese: “É devida a \"parcela única\" prevista em lei”. Tudo nos termos do voto do Relator. Plenário, 1.1.2030."},
+    {"Número tema": "3", "Título tema": "Questão três.", "Descrição tema": "Discute-se a questão três.", "Tese": "O adicional é devido a quem trabalha em\nprédio alugado.", "Situação repercussão geral": "RG reconhecida - reafirmação de jurisprudência", "Situação Processo Paradigma": "Trânsito em Julgado"},
+    {"Número tema": "4", "Título tema": "Questão quatro.", "Descrição tema": "Discute-se a questão quatro.", "Situação repercussão geral": "RG reconhecida - mérito pendente", "Situação Processo Paradigma": "Acórdão de Repercussão Geral publicado", "Situação Suspensão Nacional": "Suspensão Nacional Vigente", "Data Determinação Suspensão Nacional": "46337.47"},
+    {"Número tema": "5", "Título tema": "Tema cancelado.", "Tese": "Em duplicidade com o Tema 4.", "Situação repercussão geral": "**Cancelado**", "Situação Processo Paradigma": "Cancelado", "Situação Suspensão Nacional": "**Cancelado**"},
+    {"Número tema": "6", "Título tema": "Questão seis.", "Descrição tema": "Discute-se a questão seis.", "Tese": "A questão seis é infraconstitucional.", "Situação repercussão geral": "RG negada - questão sem relevância", "Situação Processo Paradigma": "Trânsito em Julgado"},
+    {"Número tema": "7", "Título tema": "Questão sete.", "Descrição tema": "Discute-se a questão sete.", "Situação repercussão geral": "RG reconhecida - mérito julgado", "Situação Processo Paradigma": "Mérito julgado", "Decisão julgamento tema": "Foi fixada a seguinte tese: \"Tese sete”."}
+  ]
+}

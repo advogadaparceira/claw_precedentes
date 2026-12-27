@@ -27,6 +27,7 @@ from claw_precedentes.padronizacao import sha256_bytes
 PASTA_FALHAS = "capturas/_falhas"
 ESTRUTURA_DESCONHECIDA = "FonteInvalida"
 """Nome da exceção com que cada módulo de fonte recusa a estrutura (uma classe por módulo)."""
+TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _EXTENSOES = {"text/csv": "csv", "application/json": "json", "text/html": "html"}
 
 
@@ -43,6 +44,8 @@ class Captura:
 
 
 def _extensao(url: str, tipo: str | None) -> str:
+    if tipo == TIPO_XLSX:  # o endereço é o da página de exportação
+        return "xlsx"
     sufixo = Path(urlsplit(url).path).suffix.lower().lstrip(".")
     if sufixo in {"csv", "json", "html", "pdf", "txt", "xml"}:
         return sufixo
@@ -59,9 +62,35 @@ def guardar(
     execucao_id: str,
 ) -> Captura:
     """Grava os bytes (se ainda não existem) e registra a captura."""
-    conteudo = resposta.content
-    sha = sha256_bytes(conteudo)
     tipo = resposta.headers.get("Content-Type")
+    situacao, conteudo = resposta.status_code, resposta.content
+    return _guardar(conexao, pasta_dados, fonte_id, url, conteudo, tipo, situacao, execucao_id)
+
+
+def guardar_arquivo(
+    conexao: sqlite3.Connection,
+    pasta_dados: Path,
+    fonte_id: str,
+    url: str,
+    arquivo: Path,
+    execucao_id: str,
+) -> Captura:
+    """Captura de um arquivo entregue à mão; ``url`` é a página de onde ele foi exportado."""
+    conteudo = arquivo.read_bytes()
+    return _guardar(conexao, pasta_dados, fonte_id, url, conteudo, TIPO_XLSX, None, execucao_id)
+
+
+def _guardar(
+    conexao: sqlite3.Connection,
+    pasta_dados: Path,
+    fonte_id: str,
+    url: str,
+    conteudo: bytes,
+    tipo: str | None,
+    situacao_http: int | None,
+    execucao_id: str,
+) -> Captura:
+    sha = sha256_bytes(conteudo)
     anterior = conexao.execute(
         "SELECT caminho_arquivo FROM captura WHERE sha256_bytes = ? AND fonte_id = ?"
         " ORDER BY id LIMIT 1",
@@ -86,7 +115,7 @@ def guardar(
             agora_utc(),
             fonte_id,
             url,
-            resposta.status_code,
+            situacao_http,
             tipo,
             sha,
             len(conteudo),

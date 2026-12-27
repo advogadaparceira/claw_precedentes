@@ -147,7 +147,7 @@ def test_exemplo_do_contrato_tem_as_mesmas_chaves(banco: tuple[sqlite3.Connectio
         assert set(linha["situacao"]) == set(exemplo["situacao"])
         assert set(linha["pandora"]) == set(exemplo["pandora"])
         assert set(linha["origem"]) == set(exemplo["origem"])
-        assert linha["contrato_versao"] == exemplo["contrato_versao"] == "1.1"
+        assert linha["contrato_versao"] == exemplo["contrato_versao"] == "1.2"
         if linha["versoes"]:
             assert set(linha["versoes"][0]) == set(exemplo["versoes"][0])
 

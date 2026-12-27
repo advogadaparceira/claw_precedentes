@@ -26,6 +26,9 @@ PREFIXO_COPIA = "copia-"
 PREFIXO_RESERVA = "pangea-bnp-"
 """Fontes de reserva: o texto da fonte oficial entra como versão nova mesmo que seja igual."""
 
+FONTE_PLANILHA_STF = "stf-planilha-rg"
+"""Planilha exportada pelo dono: o texto dela não é trocado por outro igual com palavra colada."""
+
 
 @dataclass(frozen=True)
 class Enunciado:
@@ -156,6 +159,13 @@ def registrar_saltos(
 
 def ultima_situacao(conexao: sqlite3.Connection, external_id: str) -> str | None:
     """Situação literal mais nova do enunciado."""
+    return situacao_vigente(conexao, external_id)[0]
+
+
+def situacao_vigente(
+    conexao: sqlite3.Connection, external_id: str
+) -> tuple[str | None, str | None]:
+    """Situação mais nova do enunciado: o literal e a conversão gravada com ele."""
     linha = conexao.execute(
         "SELECT dados_json FROM evento WHERE external_id = ?"
         " AND tipo_evento IN ('COLETA', 'MUDANCA_SITUACAO')"
@@ -163,10 +173,10 @@ def ultima_situacao(conexao: sqlite3.Connection, external_id: str) -> str | None
         (external_id,),
     ).fetchone()
     if linha is None:
-        return None
+        return None, None
     dados = json.loads(linha[0])
     valor = dados.get("situacao", dados.get("situacao_nova"))
-    return None if valor is None else str(valor)
+    return None if valor is None else str(valor), dados.get("situacao_convertida")
 
 
 def _converter(court_name: str, situacao: str | None) -> str | None:
@@ -342,6 +352,25 @@ def _tese_de_copia(
     )
 
 
+def _texto_da_planilha_fica(
+    conexao: sqlite3.Connection,
+    pasta_dados: Path,
+    versao: sqlite3.Row | None,
+    texto: str,
+    texto_tipo: str,
+    fonte_id: str,
+) -> bool:
+    """O texto vigente é o da planilha do STF, e o novo é a questão ou só muda os espaços."""
+    if versao is None or fonte_id == FONTE_PLANILHA_STF:
+        return False
+    if fonte_do_texto(conexao, versao["external_id"]) != FONTE_PLANILHA_STF:
+        return False
+    if versao["texto_tipo"] == "TESE" and texto_tipo == "QUESTAO":
+        return True
+    vigente = (pasta_dados / str(versao["caminho_txt"])).read_bytes().decode("utf-8")
+    return "".join(vigente.split()) == "".join(texto.split())
+
+
 def registrar_versao(
     conexao: sqlite3.Connection,
     pasta_dados: Path,
@@ -382,6 +411,8 @@ def registrar_versao(
         versao is None
         or versao["sha256_texto"] != sha
         or _oficial_sobre_reserva(conexao, ext, enunciado.fonte_id)
+    ) and not _texto_da_planilha_fica(
+        conexao, pasta_dados, versao, texto, texto_tipo, enunciado.fonte_id
     ):
         caminho = _gravar_txt(pasta_dados, enunciado, sha, texto)
         conexao.execute(

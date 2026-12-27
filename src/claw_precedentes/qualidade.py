@@ -20,9 +20,11 @@ from typing import Any
 
 from claw_precedentes import classificacao, verificacao
 from claw_precedentes.coleta.captura import falha_guardada
+from claw_precedentes.efeito import VINCULANTE
 from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
-from claw_precedentes.fontes import pangea_bnp, pangea_bnp_tribunais
+from claw_precedentes.fontes import pangea_bnp, pangea_bnp_tribunais, stf_planilha_rg
 from claw_precedentes.fontes.stf_paginas_sumulas import FONTES_EM_RODIZIO
+from claw_precedentes.leitura import contrariado_com_texto_novo
 from claw_precedentes.verificacao.rodada import situacao_das_conferencias
 
 DIAS_SEM_COLETA = 14
@@ -32,6 +34,12 @@ MINIMO_DO_TRIBUNAL = 200
 AREA_RARA = 0.01
 MAX_SUSPEITOS = 20
 NA_TELA = 10
+LISTAS_DA_PLANILHA = {
+    "publicacao_a_conferir": stf_planilha_rg.PUBLICACAO_A_CONFERIR,
+    "fontes_divergentes": stf_planilha_rg.FONTES_DIVERGENTES,
+    "teses_diferentes": "tese diferente da planilha",
+    "situacoes_desconhecidas": "situação fora da tabela",
+}
 SEM_FIM = "sem registro de fim: interrompida ou ainda em andamento"
 
 
@@ -91,6 +99,8 @@ def _fontes(
             falha = {**ficha, "motivo": da_fonte[-1]["erro"], "pagina_guardada": pagina}
             falha["acompanhada_desde"] = _acompanhada(execucoes, fonte_id, agora)
             com_falha.append(falha)
+        if fonte_id == stf_planilha_rg.FONTE_ID:
+            continue  # chega pela mão do dono, sem prazo: a data dela tem linha própria
         if dias is None or dias > DIAS_SEM_COLETA:
             paradas.append(ficha)
     return com_falha, paradas
@@ -154,6 +164,19 @@ def _reserva(conexao: sqlite3.Connection) -> dict[str, Any] | None:
         "atualizacao_mais_nova": linha["mais_nova"],
         "a_conferir": json.loads(linha["a_conferir"]),
     }
+
+
+def _planilha_do_stf(conexao: sqlite3.Connection) -> dict[str, Any] | None:
+    """Última planilha lida: datas e os temas em que ela não bate com o banco."""
+    linha = conexao.execute(
+        "SELECT criado_em, contagens_json FROM execucao_evento WHERE fonte_id = ?"
+        " AND modulo = 'coleta' AND fase = 'CONCLUIDA' ORDER BY id DESC LIMIT 1",
+        (stf_planilha_rg.FONTE_ID,),
+    ).fetchone()
+    if linha is None:
+        return None
+    dados = json.loads(linha["contagens_json"])
+    return {"lida_em": linha["criado_em"], "exportada_em": dados["exportada_em"], **dados["listas"]}
 
 
 def _reserva_dos_tribunais(conexao: sqlite3.Connection) -> dict[str, str]:
@@ -309,6 +332,11 @@ def _pontos(dados: dict[str, Any], anterior: dict[str, Any] | None) -> list[str]
     if n := len(set(dados["pangea_bnp_tribunais"]) - set(antes_tribunais)):
         textos = _plural(n, "texto novo", "textos novos")
         pontos.append(f"{textos} com problema no Pangea/BNP, fora do STF")
+    if n := len(dados["contrariados_com_texto_novo"]):
+        textos = _plural(
+            n, "tese contrariada pelo STF mudou", "teses contrariadas pelo STF mudaram"
+        )
+        pontos.append(f"{textos} de texto: conferir se a contradição continua")
     if n := len(dados["sem_origem"]):
         pontos.append(_plural(n, "registro sem origem completa", "registros sem origem completa"))
     conferidos, antes = dados["verificacao"], (anterior or {}).get("verificacao", {})
@@ -363,6 +391,7 @@ def medir(
         for grupo in sorted({*enunciados, *antes})
         if enunciados.get(grupo, 0) != antes.get(grupo, 0)
     }
+    linhas = list(linhas_canonicas(conexao, pasta_dados))
     dados: dict[str, Any] = {
         "gerado_em": agora.isoformat(timespec="seconds"),
         "relatorio_anterior": anterior["gerado_em"] if anterior else None,
@@ -376,9 +405,22 @@ def medir(
         "pangea_bnp_tribunais": _reserva_dos_tribunais(conexao),
         "sem_origem": [
             linha["external_id"]
-            for linha in linhas_canonicas(conexao, pasta_dados)
+            for linha in linhas
             if not all((linha["origem"] or {}).get(campo) for campo in ORIGEM_OBRIGATORIA)
         ],
+        "contrariados_com_texto_novo": [
+            linha["external_id"]
+            for linha in linhas
+            if contrariado_com_texto_novo(linha["external_id"], linha["sha256_texto"])
+        ],
+        "teses_nao_vinculantes": dict(
+            Counter(
+                linha["situacao"]["rotulo"].split(", Tema")[0]
+                for linha in linhas
+                if linha["motivo_nao_vinculante"] and linha["efeito"] == VINCULANTE
+            ).most_common()
+        ),
+        "planilha_do_stf": _planilha_do_stf(conexao),
         "execucoes_sem_fim": _sem_fim(conexao),
         "verificacao": _verificacao(conexao),
         "classificacao": _classificacao(conexao, pasta_dados, modelo),
@@ -473,6 +515,17 @@ def texto(dados: dict[str, Any]) -> str:
             f"- **Repercussão geral a conferir** (Pangea/BNP lido em {_data(reserva['lido_em'])}):"
             f" {_alguns(temas) or 'nenhum tema'}"
         )
+    if planilha := dados["planilha_do_stf"]:
+        linhas.append(
+            f"- **Planilha do STF:** exportada em {_data(planilha['exportada_em'])},"
+            f" lida em {_data(planilha['lida_em'])}"
+        )
+        for lista, nome in LISTAS_DA_PLANILHA.items():
+            if temas := [str(n) for n in planilha.get(lista, [])]:
+                linhas.append(f"  - {nome}: {_alguns(temas)}")
+    if dados["teses_nao_vinculantes"]:
+        rotulos = [f"{rotulo} {_milhar(n)}" for rotulo, n in dados["teses_nao_vinculantes"].items()]
+        linhas.append(f"- **Teses guardadas que não contam como vinculantes:** {_alguns(rotulos)}")
     if com_problema := list(dados["pangea_bnp_tribunais"]):
         linhas.append(
             "- **Textos com problema no Pangea/BNP** (fora do STF, não usados):"

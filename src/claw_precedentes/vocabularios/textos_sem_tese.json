@@ -1,6 +1,6 @@
 {
-  "versao": "1.2",
-  "origem": "claw_precedentes, briefs 035, 037 e 039; textos conferidos em 2026-12-25",
+  "versao": "1.3",
+  "origem": "claw_precedentes, briefs 035, 037, 039 e 048; textos conferidos em 2026-12-27",
   "observacao": "prefixos: comparados com o começo do texto, com espaços juntados e sem diferença de maiúsculas, nunca no meio do texto; sufixos: comparados do mesmo modo com o fim do texto, com ponto final opcional; sem_conteudo: texto sem nenhuma letra; registros: casos irregulares conferidos um a um, valem só para o par external_id e sha256_texto, em TESE e em ENUNCIADO, com rotulo próprio opcional; superados: tese ou questão que a própria fonte declara superada no texto, também por external_id e sha256_texto. prefixos, sufixos e sem_conteudo valem só para TESE",
   "prefixos": [
     {"prefixo": "*aguardando a publicação do acórdão", "motivo": "a fonte aguarda a publicação do acórdão e ainda não traz a tese"},
@@ -24,6 +24,16 @@
     "motivo": "o campo da tese só traz pontuação ou número de processo"
   },
   "registros": [
+    {
+      "external_id": "TRT09:IAC:2",
+      "sha256_texto": "sha256:17d084d9ee80baca1aad7ceeefa8dedbd2646ae21a61564a1ac84b612a9d1812",
+      "motivo": "o texto é o dispositivo do caso concreto (divisor e reflexos de uma condenação), e não tese"
+    },
+    {
+      "external_id": "TJRJ:IAC:8",
+      "sha256_texto": "sha256:179d7471038c5f5388089e7e71c87c12046faab6a9c6dbed4dbeba1dcdba21b3",
+      "motivo": "o texto só acolhe o incidente e anuncia diretrizes vinculantes, sem dizer quais são"
+    },
     {
       "external_id": "TRT11:IRDR:3",
       "sha256_texto": "sha256:2ba4181a14268f5f298b197d558e1f62eba0f8cd67a57e99c43464f2851ae271",

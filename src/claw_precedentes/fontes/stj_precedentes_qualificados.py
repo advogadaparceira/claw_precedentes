@@ -30,6 +30,7 @@ from claw_precedentes.banco.conexao import agora_utc, mais_recente
 from claw_precedentes.coleta.captura import guardar
 from claw_precedentes.coleta.http import AcessoProibido, ClienteHttp, FalhaDeAcesso
 from claw_precedentes.identificador import IdentificadorInvalido, formar
+from claw_precedentes.ligacoes import MOTIVO_STJ, ligar, temas_do_stf
 from claw_precedentes.registro import Enunciado, registrar_rejeicao, registrar_versao
 
 log = logging.getLogger(__name__)
@@ -625,6 +626,10 @@ def _processar(
     contagens["enunciados_novos"] += int(resultado.novo_enunciado)
     contagens["versoes_novas"] += int(resultado.nova_versao)
     contagens["mudancas_situacao"] += int(resultado.mudanca_situacao)
+    ligou = ligar(
+        conexao, external_id, temas_do_stf(campos), MOTIVO_STJ, exec_id, FONTE_ID, captura_id
+    )
+    contagens["ligacoes_novas"] += int(ligou)
     if tipo.strip():
         contagens["tipos_informados_depois"] += int(
             _anotar_tipo_informado(conexao, external_id, tipo, captura_id, exec_id)

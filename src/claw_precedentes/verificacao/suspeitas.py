@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from claw_precedentes.efeito import VINCULANTE, efeito_de
+from claw_precedentes.efeito import VINCULANTE, efeito_de, falta_o_transito
 from claw_precedentes.verificacao.analise import avisos_abertos
 from claw_precedentes.verificacao.comparacao import NoBanco, estagio, no_banco
 
@@ -73,7 +73,12 @@ def _convertidas(conexao: sqlite3.Connection) -> dict[str, tuple[str | None, str
 
 
 def _seria_vinculante(tribunal: str, banco: NoBanco) -> bool:
+    """Pelas mesmas regras da entrega, supondo que a tese e a situação se confirmem."""
     efeito = efeito_de(banco.especie, tribunal, banco.situacao, banco.campos)
+    if falta_o_transito(
+        banco.external_id, banco.especie, tribunal, banco.situacao, "vigente", banco.campos
+    ):
+        return False
     return efeito.valor == VINCULANTE and estagio(banco.situacao) not in (0, 1, 5)
 
 

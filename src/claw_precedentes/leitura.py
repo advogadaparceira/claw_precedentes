@@ -1,13 +1,16 @@
-"""Conclusões calculadas na leitura do acervo, sem alterar o banco (035, 037 e 039).
+"""Conclusões calculadas na leitura do acervo, sem alterar o banco (035, 037, 039 e 048).
 
 O banco guarda o que a fonte publicou. Aqui se responde, por tabela fixa e sem IA, se a
 repercussão geral foi negada, se um texto gravado como tese não é tese, se a própria fonte o
-declara superado e quais itens foram cancelados.
+declara superado, quais itens foram cancelados, se a fonte informa o trânsito em julgado do próprio
+incidente e se o STF contrariou a tese.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
@@ -17,6 +20,7 @@ from claw_precedentes.vocabulario import converter_situacao, ler_json
 SITUACAO_RG_NEGADA = "Sem repercussão geral (lista de teses)"
 CAMPO_RG = "Repercussão geral:"
 PREFIXO_RG_NEGADA = "Não há repercussão geral"
+PREFIXO_RG_NEGADA_NA_PLANILHA = "RG negada"
 TST_VINCULANTE_SEM_ACORDAO = (
     "Precedente vinculante (lista oficial do TST), aguardando a publicação do acórdão"
 )
@@ -40,6 +44,8 @@ _CANCELADOS = re.compile(
     rf"(?i:\bcancelados?\s+(?:os?\s+)?ite(?:m|ns))\s+(?P<depois>{_LISTA})"
     rf"|(?i:\bite(?:m|ns))\s+(?P<antes>{_LISTA})"
     r"(?i:\s+da\s+súmula\s+n[.ºo°]*\s*\d+)?\s+(?i:cancelados?\b)"
+    rf"|(?i:\bexcluir\s+do\s+acórdão\s+a\s+tese\s+jurídica\s+n[.ºo°]*)\s*(?P<tese>{_ARABICO})"
+    r"(?i:,\s+em\s+razão\s+d[^;\n]+)?"
 )
 _PARTES = re.compile(
     rf"(?P<item>[IVXLC]+|{_NUMERO})(?!\w)(?:\s*,?\s*(?i:alínea)\s*[“\"'‘]?(?P<alinea>[a-z])(?!\w))?"
@@ -65,10 +71,14 @@ class ItemCancelado:
 def repercussao_geral_negada(
     especie: str, situacao_literal: str | None, campos_fonte: dict[str, Any] | None
 ) -> bool:
-    """O STF negou a repercussão geral do tema, pela lista de teses ou pela página do tema."""
-    if especie != "TEMA_RG":
+    """O STF negou a repercussão geral: pela lista de teses, pela planilha ou pela página do tema.
+
+    Tema cancelado não é tema negado, mesmo que a página ainda mostre a negativa.
+    """
+    literal = situacao_literal or ""
+    if especie != "TEMA_RG" or literal.casefold().startswith("cancelad"):
         return False
-    if situacao_literal == SITUACAO_RG_NEGADA:
+    if literal == SITUACAO_RG_NEGADA or literal.startswith(PREFIXO_RG_NEGADA_NA_PLANILHA):
         return True
     campos = (campos_fonte or {}).get("campos")
     valor = campos.get(CAMPO_RG) if isinstance(campos, dict) else None
@@ -187,7 +197,7 @@ def itens_cancelados(
         if not isinstance(fonte, str):
             continue
         for trecho in _CANCELADOS.finditer(fonte):
-            lista = trecho.group("depois") or trecho.group("antes")
+            lista = trecho.group("depois") or trecho.group("antes") or trecho.group("tese")
             for parte in _PARTES.finditer(lista):
                 chave = (parte.group("item"), parte.group("alinea"))
                 if chave not in achados:
@@ -195,3 +205,85 @@ def itens_cancelados(
                         *chave, no_texto_vigente=_no_texto(texto, *chave), marca=trecho.group(0)
                     )
     return list(achados.values())
+
+
+# --- Trânsito em julgado e tese contrariada (brief 048) ----------------------------------
+
+_TRANSITO = re.compile(r"\b(?:transito|transitad[oa]|transitou)\s+(?:em\s+)?julgado\b")
+_ANTES_NEGA = re.compile(
+    r"\b(?:sem|nao|ate o|aguarda\w*(?: o)?|pendentes? de|pendencia de)\s*$"
+    # processo citado: "REsp 123/UF", "Processo Paradigma nº 123", "Tema 7"
+    r"|\b(?:a?resp|e?aresp|re|are|rr|airr|rms|ai|tema|processo(?: paradigma)?|recurso \w+)\s*"
+    r"(?:n[o.\s]{0,3})?\d[^;]*$"
+)
+_DEPOIS_NEGA = re.compile(r"^\s*[:-]?\s*(?:pendente|nao\b)")
+_FIM_DE_FRASE = re.compile(r"[.;]\s|\s/\s|\n|\.(?=[a-z])")
+_DATA = r"\d{1,2}/\d{1,2}/\d{4}"
+_TRANSITO_NA_OBSERVACAO = re.compile(rf"data do transito em julgado:\s*{_DATA}")
+
+
+def _simples(texto: str) -> str:
+    """Minúsculas, sem acento e com um espaço só; quebras de linha ficam."""
+    sem = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+    return re.sub(r"[^\S\n]+", " ", sem.replace("\r", "\n")).casefold()
+
+
+def _campos_de_transito(campos_fonte: dict[str, Any] | None) -> Iterator[bool]:
+    """O que os campos próprios de data dizem do trânsito do incidente."""
+    campos = campos_fonte or {}
+    pangea = campos.get("documento_pangea")
+    if isinstance(pangea, dict):
+        observacao = _simples(str(pangea.get("observacao") or ""))
+        yield _TRANSITO_NA_OBSERVACAO.search(observacao) is not None
+    api = campos.get("item_api")
+    if isinstance(api, dict):
+        yield bool(api.get("DtTransitoJulg"))
+    rotulados = campos.get("campos")
+    if isinstance(rotulados, dict):
+        pares = list(rotulados.items())
+    elif isinstance(rotulados, list):
+        pares = [(c.get("rotulo"), c.get("valor")) for c in rotulados if isinstance(c, dict)]
+    else:
+        pares = []
+    for rotulo, valor in pares:
+        yield (
+            re.fullmatch(r"(?:datas?:? )?transito (?:em )?julgado:?", _simples(str(rotulo or "")))
+            is not None
+            and re.match(rf"\s*{_DATA}", str(valor or "")) is not None
+        )
+
+
+def transito_informado(
+    situacao_literal: str | None, campos_fonte: dict[str, Any] | None = None
+) -> bool:
+    """A fonte informa o trânsito em julgado do próprio incidente, na situação ou em campo próprio.
+
+    Não vale o trânsito de outro processo citado, o negado ("sem trânsito") nem o pendente.
+    """
+    texto, inicio = _simples(situacao_literal or ""), 0
+    for fim in [*(m.end() for m in _FIM_DE_FRASE.finditer(texto)), len(texto)]:
+        frase, inicio = texto[inicio:fim], fim
+        for marca in _TRANSITO.finditer(frase):
+            antes, depois = frase[: marca.start()], frase[marca.end() :]
+            if not _ANTES_NEGA.search(antes) and not _DEPOIS_NEGA.match(depois):
+                return True
+    return any(_campos_de_transito(campos_fonte))
+
+
+@cache
+def _superados_pelo_stf() -> dict[str, dict[str, str]]:
+    return {str(e["external_id"]): e for e in ler_json("superados_pelo_stf")["entradas"]}
+
+
+def prevalece_sobre(external_id: str, sha256_texto: str | None) -> str | None:
+    """Tema do STF que contraria este texto, pela lista conferida; ``None`` se não há."""
+    entrada = _superados_pelo_stf().get(external_id)
+    if entrada is None or entrada["sha256_texto"] != sha256_texto:
+        return None
+    return entrada["prevalece"]
+
+
+def contrariado_com_texto_novo(external_id: str, sha256_texto: str | None) -> bool:
+    """O tribunal trocou o texto depois da conferência: a contradição precisa ser relida."""
+    entrada = _superados_pelo_stf().get(external_id)
+    return entrada is not None and entrada["sha256_texto"] != sha256_texto

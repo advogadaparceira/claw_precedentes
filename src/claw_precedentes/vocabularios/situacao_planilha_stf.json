@@ -1,0 +1,27 @@
+{
+  "versao": "1.0",
+  "origem": "claw_precedentes, brief 048; valores das colunas \"Situação repercussão geral\" e \"Situação Processo Paradigma\" da planilha do painel do STF exportada em 2026-12-27",
+  "observacao": "combinação fora da tabela não muda a situação guardada e aparece no relatório; a conversão em precedent_status fica em conversao_situacao.json; rotulo só quando a conversão não basta; publicacao_a_conferir: temas que a lista de teses do STF dá como julgados e a planilha dá só como \"Mérito julgado\" (decisão do dono de 2026-12-27: não tirar, conferir)",
+  "entradas": [
+    {"rg": "Cancelado", "paradigma": "Cancelado"},
+    {"rg": "RG negada - matéria infraconstitucional", "paradigma": "Acórdão de Repercussão Geral publicado"},
+    {"rg": "RG negada - matéria infraconstitucional", "paradigma": "Analisada Preliminar de Repercussão Geral"},
+    {"rg": "RG negada - matéria infraconstitucional", "paradigma": "Trânsito em Julgado"},
+    {"rg": "RG negada - questão sem relevância", "paradigma": "Acórdão de Repercussão Geral publicado"},
+    {"rg": "RG negada - questão sem relevância", "paradigma": "Analisada Preliminar de Repercussão Geral"},
+    {"rg": "RG negada - questão sem relevância", "paradigma": "Trânsito em Julgado"},
+    {"rg": "RG reconhecida - mérito julgado", "paradigma": "Acórdão de mérito publicado"},
+    {"rg": "RG reconhecida - mérito julgado", "paradigma": "Trânsito em Julgado"},
+    {"rg": "RG reconhecida - mérito julgado", "paradigma": "Mérito julgado", "rotulo": "Julgado: aguardando a publicação do acórdão"},
+    {"rg": "RG reconhecida - reafirmação de jurisprudência", "paradigma": "Acórdão de mérito publicado"},
+    {"rg": "RG reconhecida - reafirmação de jurisprudência", "paradigma": "Trânsito em Julgado"},
+    {"rg": "RG reconhecida - reafirmação de jurisprudência", "paradigma": "Mérito julgado", "rotulo": "Julgado: aguardando a publicação do acórdão"},
+    {"rg": "RG reconhecida - mérito pendente", "paradigma": "Acórdão de Repercussão Geral publicado"},
+    {"rg": "RG reconhecida - mérito pendente", "paradigma": "Analisada Preliminar de Repercussão Geral"},
+    {"rg": "RG reconhecida - mérito pendente", "paradigma": "Mérito julgado"},
+    {"rg": "RG reconhecida - mérito pendente", "paradigma": "Em julgamento"},
+    {"rg": "Em análise de RG", "paradigma": "Em julgamento", "rotulo": "Repercussão geral em análise"},
+    {"rg": "Em análise de RG", "paradigma": "Analisada Preliminar de Repercussão Geral", "rotulo": "Repercussão geral em análise"}
+  ],
+  "publicacao_a_conferir": [155, 309, 533, 858, 1071, 1412]
+}

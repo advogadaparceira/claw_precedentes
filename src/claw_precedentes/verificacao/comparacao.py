@@ -77,9 +77,9 @@ def estagio(situacao: str | None) -> int | None:
     if re.search(r"revisao|questao de ordem|desafeta|monocratica", texto):
         return None
     for valor, padrao in (
-        (5, r"sem repercussao|nao ha repercussao"),
+        (5, r"sem repercussao|nao ha repercussao|\brg negada"),
         (0, r"cancelad|revogad"),
-        (1, r"acordao de repercussao geral publicad"),
+        (1, r"acordao de repercussao geral publicad|merito pendente|em analise de rg"),
         (4, r"transito|transitad"),
         (3, r"acordao (de merito )?publicad|acordao de embargos"),
         (2, r"julgad"),

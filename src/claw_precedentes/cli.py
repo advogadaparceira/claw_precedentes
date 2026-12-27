@@ -27,6 +27,7 @@ from claw_precedentes.fontes import (
     pangea_bnp,
     pangea_bnp_tribunais,
     stf_paginas_sumulas,
+    stf_planilha_rg,
     stf_repercussao_geral,
     stf_sumulas,
     stf_sumulas_vinculantes,
@@ -79,6 +80,7 @@ from claw_precedentes.fontes import (
     tst_sumulas,
 )
 from claw_precedentes.fontes import stj_precedentes_qualificados as stj
+from claw_precedentes.ligacoes import ligar_do_banco
 from claw_precedentes.registro_log import configurar_log
 
 NOME_BANCO = "claw_precedentes.db"
@@ -378,6 +380,60 @@ def _executar_coleta_stf(args: argparse.Namespace) -> int:
         print(f"{chave}: {contagens.get(chave, 0)}")
     print(f"relatório: {destino}")
     print(f"log: {config.pasta_dados / 'logs' / 'claw_precedentes.log'}")
+    return 0
+
+
+def _coletar_planilha_do_stf(args: argparse.Namespace) -> int:
+    """Lê a planilha entregue pelo dono; sem arquivo novo, não é falha."""
+    config = carregar_config()
+    configurar_log(config)
+    caminho = args.arquivo or stf_planilha_rg.arquivo_mais_novo(config.pasta_dados)
+    if caminho is None:
+        print(f"nenhuma planilha em {config.pasta_dados / stf_planilha_rg.PASTA_ENTRADA}: pulado")
+        return 0
+    if not caminho.is_file():
+        print(f"arquivo não encontrado: {caminho}", file=sys.stderr)
+        return 1
+    _preparar_banco(config)
+    conexao = abrir(config.pasta_dados / NOME_BANCO)
+    try:
+        if stf_planilha_rg.ja_lida(conexao, caminho):
+            print(f"planilha já lida, nada a gravar: {caminho.name}")
+            return 0
+        resultado = stf_planilha_rg.coletar(conexao, config.pasta_dados, caminho)
+    except stf_planilha_rg.FonteInvalida as erro:
+        print(f"planilha recusada, nada foi gravado: {erro}", file=sys.stderr)
+        return 1
+    finally:
+        conexao.close()
+    pasta = config.pasta_dados / "relatorios"
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino = pasta / f"coleta_{resultado['execucao_id']}.json"
+    destino.write_text(json.dumps(resultado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"planilha: {caminho.name}, exportada em {resultado['exportada_em']}")
+    for chave, valor in sorted(resultado["contagens"].items()):
+        print(f"{chave}: {valor}")
+    for lista, numeros in sorted(resultado["listas"].items()):
+        print(f"{lista}: {', '.join(map(str, numeros))}")
+    print(f"relatório: {destino}")
+    return 0
+
+
+def _ligar_temas(args: argparse.Namespace) -> int:
+    """Grava as ligações que o banco já permite, sem rede."""
+    config = carregar_config()
+    configurar_log(config)
+    _preparar_banco(config)
+    conexao = abrir(config.pasta_dados / NOME_BANCO)
+    try:
+        modulo, fonte = "ligacao", "temas-relacionados"
+        exec_id = execucao.iniciar(conexao, modulo, fonte)
+        novos = ligar_do_banco(conexao, exec_id)
+        conexao.commit()
+        execucao.concluir(conexao, exec_id, modulo, fonte, {"ligacoes_novas": len(novos)})
+    finally:
+        conexao.close()
+    print(f"ligacoes_novas: {len(novos)}")
     return 0
 
 
@@ -882,6 +938,7 @@ ORDEM_TODAS: tuple[str, ...] = (
     "stf-sumulas",
     "pangea-bnp-stf-rg",
     *pangea_bnp_tribunais.FONTES,
+    "stf-planilha-rg",
     "stj-precedentes-qualificados",
     "stj-sumulas-pdf",
     "tst-sumulas",
@@ -1074,6 +1131,10 @@ def montar_parser() -> argparse.ArgumentParser:
     )
     p_reconv.add_argument("tribunal", help="court_name, por exemplo TST")
     p_reconv.set_defaults(funcao=_reconverter_situacao)
+    p_ligar = sub.add_parser(
+        "ligar-temas", help="grava as ligações entre temas do STJ e do STF que o banco já permite"
+    )
+    p_ligar.set_defaults(funcao=_ligar_temas)
     p_erro = sub.add_parser(
         "marcar-erro-extracao",
         help="grava REVISAO_HUMANA 'erro de extração corrigido' numa versão errada",
@@ -1222,6 +1283,14 @@ def montar_parser() -> argparse.ArgumentParser:
         trt6_teses.FONTE_ID: "TRT6: teses prevalecentes pela página oficial",
         **{f: fonte.ajuda for f, fonte in pangea_bnp_tribunais.FONTES.items()},
     }
+    p_planilha = fontes.add_parser(
+        stf_planilha_rg.FONTE_ID,
+        help="STF: planilha de repercussão geral exportada à mão do painel, sem acesso à rede",
+    )
+    p_planilha.add_argument(
+        "--arquivo", type=Path, help="caminho do .xlsx (padrão: o mais novo de dados/entrada/stf)"
+    )
+    p_planilha.set_defaults(funcao=_coletar_planilha_do_stf)
     for fonte_id, ajuda in ajudas.items():
         p_stf = fontes.add_parser(fonte_id, help=ajuda)
         p_stf.add_argument(

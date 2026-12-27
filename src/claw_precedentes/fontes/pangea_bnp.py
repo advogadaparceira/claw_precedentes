@@ -426,7 +426,8 @@ def _gravar_temas(
     contagens: Counter[str],
 ) -> dict[str, str]:
     """Grava os temas sem origem oficial e compara os demais; devolve os que divergem."""
-    oficiais, conhecidas = _da_fonte(conexao, FONTES_OFICIAIS), _situacoes_conhecidas()
+    com_oficial = (*FONTES_OFICIAIS, registro.FONTE_PLANILHA_STF)
+    oficiais, conhecidas = _da_fonte(conexao, com_oficial), _situacoes_conhecidas()
     daqui = _da_fonte(conexao, (FONTE_ID,))
     a_conferir: dict[str, str] = {}
     for tema, captura_id in temas:

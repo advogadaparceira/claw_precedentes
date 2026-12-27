@@ -6,7 +6,7 @@
     "a": 2
   },
   "conta_como_vinculante": false,
-  "contrato_versao": "1.1",
+  "contrato_versao": "1.2",
   "court_name": "STJ",
   "document_title": "Súmula 1 do STJ",
   "efeito": "OBSERVANCIA",
@@ -65,6 +65,7 @@
   "external_id": "STJ:SUMULA:1",
   "itens_cancelados": [],
   "motivo_efeito": null,
+  "motivo_nao_vinculante": "súmula de observância, sem efeito vinculante",
   "motivo_sem_tese": null,
   "nivel_certificacao": "CERTIFICADO_COM_RESSALVAS",
   "numero": "1",
@@ -92,6 +93,7 @@
       "motivo": "situação sem conversão na tabela fixa"
     }
   ],
+  "prevalece": null,
   "questao": null,
   "receita_sha256_texto": "padronizar_v1",
   "sha256_texto": "sha256:8a571f743eff7ed149c187c0eb4c2fbb8a27aec7b5c6009336a5b28617ad11ef",
@@ -101,6 +103,8 @@
     "literal": "CANCELADA",
     "rotulo": "Situação não confirmada"
   },
+  "suspensao_nacional": null,
+  "temas_relacionados": [],
   "texto": "Texto certo.",
   "texto_tipo": "ENUNCIADO",
   "versoes": [

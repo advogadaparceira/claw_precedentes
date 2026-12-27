@@ -1,10 +1,10 @@
-"""Exportação canônica (contrato 1.1) e exportação no formato do ``pandora_96`` (029, 036, 037).
+"""Exportação canônica (contrato 1.2) e exportação no formato do ``pandora_96`` (029 a 048).
 
 A exportação só lê o banco; a única escrita é a linha de ``entrega`` que registra o que foi
 entregue. Versões marcadas com ``REVISAO_HUMANA`` "erro de extração corrigido" ficam fora do
 texto vigente e do histórico.
 
-Contrato canônico: ``docs/contrato_exportacao_v1_1.md``. Formato do ``pandora_96``: plano,
+Contrato canônico: ``docs/contrato_exportacao_v1_2.md``. Formato do ``pandora_96``: plano,
 anexo A (um TXT por versão de enunciado, com cabeçalho YAML, na pasta ``raw/legal_case``).
 """
 
@@ -28,15 +28,19 @@ from claw_precedentes.efeito import (
     alcance_de,
     conta_como_vinculante,
     efeito_de,
+    falta_o_transito,
+    motivo_nao_vinculante,
     rotulo_da_situacao,
 )
 from claw_precedentes.leitura import (
     itens_cancelados,
     marca_de_superado,
     motivo_sem_tese,
+    prevalece_sobre,
     repercussao_geral_negada,
     rotulo_sem_tese,
 )
+from claw_precedentes.ligacoes import relacionados_nos_dois_sentidos
 from claw_precedentes.vocabulario import (
     ValorForaDoVocabulario,
     converter_especie,
@@ -44,7 +48,7 @@ from claw_precedentes.vocabulario import (
     ler_json,
 )
 
-CONTRATO_VERSAO = "1.1"
+CONTRATO_VERSAO = "1.2"
 RECEITA_SHA256_TEXTO = "padronizar_v1"
 BRASILIA = ZoneInfo("America/Sao_Paulo")
 FORA_DA_COMPARACAO = ("conferido_em", "conferido_em_brasilia")
@@ -165,7 +169,7 @@ class _Origens:
     def montar(
         self, external_id: str, captura_id: int | None, campos_fonte: dict[str, Any] | None
     ) -> dict[str, Any] | None:
-        """Bloco ``origem`` do contrato 1.1 para uma captura; ``None`` se ela não existe."""
+        """Bloco ``origem`` do contrato para uma captura; ``None`` se ela não existe."""
         captura = self.capturas.get(captura_id) if captura_id is not None else None
         if captura is None:
             return None
@@ -226,30 +230,45 @@ def _uso(
     efeito = efeito_de(especie, court_name, literal, campos_fonte, literais)
     sem_tese = motivo_sem_tese(ext, texto_tipo, sha256_texto, texto)
     itens = itens_cancelados(campos_fonte, literal, texto)
+    sem_transito = falta_o_transito(ext, especie, court_name, literal, convertida, campos_fonte)
+    prevalece = prevalece_sobre(ext, sha256_texto)
+    rotulo = rotulo_da_situacao(
+        especie,
+        literal,
+        convertida,
+        campos_fonte,
+        sem_tese,
+        itens,
+        literais,
+        rotulo_sem_tese(ext, sha256_texto),
+        sem_transito,
+        prevalece,
+    )
     return {
         "efeito": efeito.valor,
         "motivo_efeito": efeito.motivo,
         "alcance": alcance_de(court_name),
         "conta_como_vinculante": conta_como_vinculante(
-            efeito.valor, texto_tipo, sem_tese, convertida
+            efeito.valor, texto_tipo, sem_tese, convertida, sem_transito or prevalece is not None
         ),
+        "motivo_nao_vinculante": motivo_nao_vinculante(
+            efeito, texto_tipo, sem_tese, convertida, rotulo, sem_transito, prevalece
+        ),
+        "prevalece": prevalece,
         "motivo_sem_tese": sem_tese,
         "itens_cancelados": [asdict(i) for i in itens],
-        "rotulo": rotulo_da_situacao(
-            especie,
-            literal,
-            convertida,
-            campos_fonte,
-            sem_tese,
-            itens,
-            literais,
-            rotulo_sem_tese(ext, sha256_texto),
-        ),
+        "rotulo": rotulo,
     }
 
 
+def _suspensao_nacional(eventos: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Última suspensão nacional informada pela fonte; ``None`` se ela nunca informou."""
+    achados = [e["dados"] for e in eventos if e["tipo"] == "SUSPENSAO"]
+    return {k: achados[-1].get(k) for k in ("situacao", "data", "fim")} if achados else None
+
+
 def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator[dict[str, Any]]:
-    """Um dicionário por enunciado, no contrato canônico 1.1, em ordem de ``external_id``."""
+    """Um dicionário por enunciado, no contrato canônico 1.2, em ordem de ``external_id``."""
     origens = _Origens(conexao)
     erradas = _versoes_erradas(conexao)
     nivel = _nivel_padrao()
@@ -275,6 +294,11 @@ def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator
                 "dados": json.loads(linha["dados_json"]),
             }
         )
+    ligados = relacionados_nos_dois_sentidos(
+        (ext, [d["relacionados"] for e in lista if "relacionados" in (d := e["dados"])][-1])
+        for ext, lista in eventos.items()
+        if any("relacionados" in e["dados"] for e in lista if e["tipo"] == "LIGACAO")
+    )
     for enunciado in conexao.execute(
         "SELECT external_id, court_name, especie, orgao, numero FROM enunciado ORDER BY external_id"
     ):
@@ -354,6 +378,8 @@ def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator
                 campos_fonte,
             ),
             **uso,
+            "suspensao_nacional": _suspensao_nacional(eventos.get(ext, [])),
+            "temas_relacionados": ligados.get(ext, []),
             "versoes": [
                 {
                     "versao_id": v["id"],
@@ -605,6 +631,8 @@ def cabecalho_pandora(linha: dict[str, Any], versao: dict[str, Any]) -> dict[str
         "motivo_efeito": linha["motivo_efeito"],
         "alcance": linha["alcance"],
         "conta_como_vinculante": vigente and linha["conta_como_vinculante"],
+        "motivo_nao_vinculante": linha["motivo_nao_vinculante"] if vigente else None,
+        "prevalece": linha["prevalece"] if vigente else None,
         "motivo_sem_tese": versao["motivo_sem_tese"],
         "itens_cancelados": versao["itens_cancelados"],
         "rotulo": situacao["rotulo"] if vigente else None,

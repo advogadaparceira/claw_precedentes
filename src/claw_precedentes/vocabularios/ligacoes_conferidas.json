@@ -1,0 +1,15 @@
+{
+  "versao": "1.0",
+  "origem": "claw_precedentes, brief 048; ligação declarada no próprio texto do IRDR 20 do TRT9 e confirmada pelo dono em 2026-12-27",
+  "observacao": "ligações que a fonte declara no texto, e não em campo próprio; cada uma vira um evento LIGACAO",
+  "entradas": [
+    {
+      "external_id": "TRT09:IRDR:20",
+      "relacionados": [
+        "TRT09:TESE:6",
+        "TRT09:SUMULA:59"
+      ],
+      "motivo": "o acórdão do IRDR revoga a Tese Jurídica Prevalecente 6 e a Súmula 59"
+    }
+  ]
+}

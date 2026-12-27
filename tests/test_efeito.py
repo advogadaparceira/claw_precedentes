@@ -123,12 +123,14 @@ def test_rotulo_na_ordem_de_prioridade() -> None:
     assert rotulo("L", "superado", "x", True) == "Superado"
     assert rotulo("L", "afetado", "x", True) == "Sem tese firmada"
     assert rotulo("L", "alterado", None, True) == "Vigente, com item cancelado: I e X"
-    assert rotulo("L", "afetado", None, False) == "Afetado: julgamento pendente"
+    assert rotulo("L", "afetado", None, False) == "Repercussão geral reconhecida, mérito pendente"
     assert rotulo("L", "suspenso", None, False) == "Suspenso: julgamento pendente"
     assert rotulo("L", "revisado", None, False) == "Revisado"
     assert rotulo("L", "alterado", None, False) == "Alterado"
     assert rotulo("L", "vigente", None, False) == "Vigente"
     assert rotulo("L", None, None, False) == "Situação não confirmada"
+    outro = ef.rotulo_da_situacao("TEMA_REPETITIVO", "L", "afetado", None, None, [])
+    assert outro == "Afetado: julgamento pendente"
 
 
 def test_rotulo_com_alinea() -> None:

@@ -1,0 +1,58 @@
+{
+  "versao": "1.0",
+  "origem": "claw_precedentes, brief 048; os dois textos inteiros de cada par lidos em 2026-12-27; lista aprovada pelo dono",
+  "observacao": "tese do STJ que o STF contrariou em repercussão geral: deixa de contar como vinculante e o texto não muda; vale só enquanto o STJ mantiver o texto conferido (sha256_texto); texto novo aparece no relatório de qualidade para conferir; nada entra sem o dono",
+  "entradas": [
+    {
+      "external_id": "STJ:TEMA_REPETITIVO:110",
+      "sha256_texto": "sha256:1ff261ceaca513ed42e8f1385264d983731170040b7cee215a7fc280b683bb33",
+      "prevalece": "STF:TEMA_RG:608",
+      "data": "2014-11-13",
+      "data_de": "julgamento do mérito",
+      "modulacao": "efeitos ex nunc: a prescrição de cinco anos vale a partir do julgamento de 13/11/2014"
+    },
+    {
+      "external_id": "STJ:TEMA_REPETITIVO:117",
+      "sha256_texto": "sha256:9b582cb23b96dfcc09ba83b511634a205184c04a33d566de61648bd2777c8ad6",
+      "prevalece": "STF:TEMA_RG:116",
+      "data": "2012-06-20",
+      "data_de": "julgamento do mérito"
+    },
+    {
+      "external_id": "STJ:TEMA_REPETITIVO:369",
+      "sha256_texto": "sha256:1cc044674bb1b197e82a18766f7a91c7373edd7155f1b68e5c339934173e9455",
+      "prevalece": "STF:TEMA_RG:1016",
+      "data": "2026-10-14",
+      "data_de": "julgamento do mérito"
+    },
+    {
+      "external_id": "STJ:TEMA_REPETITIVO:634",
+      "sha256_texto": "sha256:a95207747d075cb504fe397284ad17f8e17f3e94bf4920cfa3e86344dc7da1e1",
+      "prevalece": "STF:TEMA_RG:118",
+      "data": "2026-10-21",
+      "data_de": "julgamento do mérito"
+    },
+    {
+      "external_id": "STJ:TEMA_REPETITIVO:652",
+      "sha256_texto": "sha256:0930a49ec3d15f3007faeacb16ee40c39f950b4ca766c03957d395569d8bd231",
+      "prevalece": "STF:TEMA_RG:941",
+      "data": "2020-05-04",
+      "data_de": "julgamento do mérito"
+    },
+    {
+      "external_id": "STJ:TEMA_REPETITIVO:982",
+      "sha256_texto": "sha256:2ec7d0e5c403e4b46cebf191b4932b86f571023480a857dcc8579aa22de53f52",
+      "prevalece": "STF:TEMA_RG:1095",
+      "data": "2021-06-21",
+      "data_de": "julgamento do mérito"
+    },
+    {
+      "external_id": "STJ:TEMA_REPETITIVO:999",
+      "sha256_texto": "sha256:5c3976b85b66c9cc0889f70a897dbd118755f9be3a26d0712af6455fe8cfbc33",
+      "prevalece": "STF:TEMA_RG:1102",
+      "data": "2026-03-10",
+      "data_de": "publicação do acórdão dos embargos de declaração, que trocou a tese de 1º/12/2022",
+      "modulacao": "mantidos os valores recebidos por decisão judicial até 05/04/2024; sem cobrança de honorários, custas e perícias nas ações pendentes até essa data"
+    }
+  ]
+}
