@@ -41,7 +41,7 @@ IRDR e IAC de TJ, TRF e TRT só contam se a fonte informa o trânsito do própri
 
 - **"Tese firmada e arquivado definitivamente" não é trânsito.** São 5 no TRF6: IAC 1, 2 e 4 e os IRDR 10032010820224060000 e 10355391020214010000.
 - **Data em campo próprio vale como informação da fonte:** `TRT05` IRDR 14, 18, 21 e 24 contam por ela. Os IRDR 7 e 19 trazem "pendente" e não contam.
-- **`TRT01:IRDR:10`** passou a "Julgado"; os literais "Admitido - Transitado em julgado em 10/09/2021", do mesmo tribunal, são ambíguos e ficaram sem conversão.
+- **`TRT01:IRDR:10`** passou de "Situação não confirmada" para "Julgado, sem trânsito em julgado". Os IRDR 7 e 16 do mesmo tribunal ("Admitido - Transitado em julgado em …") são ambíguos e seguem como "Afetado: julgamento pendente". (Corrigido em 2026-12-27: a versão anterior dizia "sem conversão".)
 - **`efeito_concedido.json` está vazio**, à espera da primeira decisão que dê força vinculante antes do trânsito.
 
 ## 3. Vinculantes: o que entrou e o que saiu

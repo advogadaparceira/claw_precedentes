@@ -1,6 +1,6 @@
 # Contrato de exportação canônica — versão 1.2
 
-**Data:** 2026-12-27 · **Brief:** 048 · **Código:** `src/claw_precedentes/exportacao.py`, `efeito.py`, `leitura.py` e `ligacoes.py`
+**Data:** 2026-12-27 · **Briefs:** 048 e 047 · **Código:** `src/claw_precedentes/exportacao.py`, `efeito.py`, `leitura.py` e `ligacoes.py`
 
 **Compatibilidade:** todos os campos das versões 1.0 e 1.1 continuam, com o mesmo nome e o mesmo sentido. Quem lê a 1.1 lê a 1.2.
 
@@ -61,6 +61,7 @@ Nunca é `null`. Sem versão de texto, vem da captura do evento `COLETA`.
 
 - **`capturado_em` e `conferido_em` são coisas diferentes.** `capturado_em` é quando **este texto** foi coletado, e só muda se o texto mudar. `conferido_em` é a última vez em que o enunciado foi visto na fonte.
 - **Registro que veio do Pangea** diz Pangea em `fonte_nome` e `sitio`, nunca o tribunal.
+- **Tese gravada por duas fontes** (boletim de tribunal e outra fonte com o mesmo texto): `fonte_nome` diz as duas por extenso, por exemplo "Tese do STF, transcrita no Informativo NUGEPNAC do TJBA e no Boletim de Precedentes do TRT3". `sitio` e `url` são os do boletim, de onde o texto foi copiado; `campos_fonte.outra_fonte` traz o endereço da segunda. Quando o tribunal ou o Pangea/BNP trouxer a tese, passa a valer o texto dele. Em 2026-12-27 nenhum enunciado tem esta origem.
 - **Registro sem fonte, site, endereço ou data de coleta** recusa a exportação inteira, com a lista dos casos.
 
 ## Efeito e uso
@@ -121,6 +122,20 @@ Espécie sem entrada na tabela é erro, nunca `ORIENTACAO` por omissão.
 | Pangea | `documento_pangea.questao` |
 | demais | `null`; nunca é extraída do texto |
 
+### IRDR sem a tese
+
+IRDR que o banco só conhece pelo Pangea/BNP. O serviço traz a tese, mas ela não é confiável e não é coletada.
+
+| Campo | Valor |
+|---|---|
+| `texto`, `texto_tipo`, `questao` | a questão submetida a julgamento (`QUESTAO`), ou `null` quando ela veio cortada, repetida em outro número ou com caracteres estragados |
+| `campos_fonte.marca_da_questao` | "a conferir com o tribunal": na medição, só 87% das questões eram iguais às do tribunal |
+| `motivo_sem_tese` | "Tese não coletada: o texto do Pangea/BNP não é confiável para IRDR. Consultar o tribunal." |
+| `conta_como_vinculante` | sempre falso |
+| `situacao.rotulo` | no incidente já julgado, a situação da fonte seguida de "; tese não coletada, consultar o tribunal" |
+
+Se o tribunal passar a ter fonte oficial, ela prevalece.
+
 ### Valores de `situacao.rotulo`
 
 Frase para mostrar ao usuário. Vale a primeira que se aplica:
@@ -137,6 +152,8 @@ Frase para mostrar ao usuário. Vale a primeira que se aplica:
 10. "Afetado: julgamento pendente" ou "Suspenso: julgamento pendente"
 11. "Revisado", "Alterado" ou "Vigente"
 12. "Situação não confirmada"
+
+O IRDR sem a tese tem rótulo próprio (seção anterior).
 
 ### Receita `padronizar_v1`
 
@@ -169,6 +186,8 @@ Vale se o STJ a informou em qualquer situação já registrada do enunciado, mes
 
 Comando `exportar pandora-96`, sob demanda. Formato igual ao da versão 1.0 (um TXT por versão de texto, com cabeçalho YAML), com estas mudanças:
 
+- **`PUIL` do STJ** sai com `legal_case_type` igual a `tese`, sem nível, como as teses de TRT e TRU.
+- **`CONTROVERSIA` e `SIRDR` do STJ ficam de fora:** a primeira é candidata a tema e o segundo é pedido de suspensão. O manifesto diz quantas ficaram fora e por quê. Continuam na canônica, com a situação.
 - **`binding_thesis_text`** só vai quando o texto é tese (sem `motivo_sem_tese`) e o efeito não é `null`.
 - **`precedent_hierarchy`** fica de fora na repercussão geral negada, com a perda registrada.
 - **`source_metadata`** recebe também:

@@ -20,7 +20,7 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 14 | 023 | Onda 9: TREs e TJMs | feito (9 súmulas do TJMMG; 27 TREs e TJMSP bloqueados por robots.txt; TJMRS como pendência técnica) |
 | 15 | 024 | STF: temas sem tese | feito (163 temas pela página de cada tema; LIGACAO com os saltos) |
 | 16 | 025 | STF: controle concentrado | feito: SEM_COLETA_AUTOMATICA (sem lista oficial fora de /processos; cobertura pelo Pangea/BNP) |
-| 17 | 029 | Exportação canônica e para o pandora_96 | feito, com parada: legal_case_type de CONTROVERSIA, PUIL e SIRDR do STJ (868 fora da exportação para o pandora_96) |
+| 17 | 029 | Exportação canônica e para o pandora_96 | feito; a parada sobre CONTROVERSIA, PUIL e SIRDR do STJ foi encerrada pelo brief 047: PUIL sai como tese, as outras duas ficam só na canônica |
 | 18 | 031 | Classificação por IA offline | feito; o acervo é terminado pela rodada semanal |
 | 19 | 035 | Correção da situação dos precedentes: repercussão geral negada, textos que não são tese, temas do STJ sem tipo e itens cancelados | feito (488 temas negados, 46 textos sem tese, 40 temas do STJ sem tipo coletados, 9 enunciados com item cancelado); os três registros fora das regras foram resolvidos no 037 |
 | 20 | 036 | Exportação com origem completa, efeito e entrega semanal | feito (contrato 1.1; 10.484 enunciados com origem completa, 2.478 contam como vinculantes); instalação do agendamento e destino da cópia são do dono |
@@ -32,10 +32,10 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 | 26 | 042 | STF pelo Pangea enquanto o site oficial recusar acesso, temas da TNU e áreas secundárias fora da lista | feito (TNU de volta; recusados de 176 para 92; Pangea não usado para o STF: cobre 17%, 0% e 31%) |
 | 27 | 043 | STF com poucos acessos por rodada e situação dos temas 87 e 130 da TNU | feito (cerca de 149 acessos por rodada; temas corrigidos; o STF ainda responde 403) |
 | 28 | 044 | STF e lacunas pela consulta pública do Pangea/BNP do CNJ, sem credencial | feito (repercussão geral pelo Pangea/BNP, 55 temas novos; súmulas e vinculantes não passaram: 61% e 68% de textos iguais); perguntas ao dono abaixo |
-| 29 | 045 | Tribunais que faltam no banco, pelo Pangea/BNP, e teses do STF que o programa não leu (Temas 1444 e 392) | feito (13 teses do STF; 501 súmulas e IAC de 16 tribunais; 2.782 contam como vinculantes), com parada: 612 IRDR, com 90,0% de textos iguais |
-| 30 | 046 | Verificação do acervo pelas notícias e boletins, com a IA local, e lacunas fechadas com documento oficial | feito, com o passo **desligado**: a leitura das notícias acertou 93,8% dos campos, e o mínimo é 95%; nada gravado no banco; pergunta ao dono abaixo |
+| 29 | 045 | Tribunais que faltam no banco, pelo Pangea/BNP, e teses do STF que o programa não leu (Temas 1444 e 392) | feito (13 teses do STF; 501 súmulas e IAC de 16 tribunais; 2.782 contam como vinculantes), e a parada dos 612 IRDR foi encerrada pelo brief 047: coletados sem a tese |
+| 30 | 046 | Verificação do acervo pelas notícias e boletins, com a IA local, e lacunas fechadas com documento oficial | feito, com o passo **desligado**: a leitura das notícias acertou 93,8% dos campos, e o mínimo é 95%; nada gravado no banco; parada encerrada pelo brief 047: só os boletins ligados |
 | 31 | 048 | Planilha oficial do STF, trânsito em julgado no segundo grau, teses do STJ contrariadas pelo STF e casos conferidos pelo dono | feito (vinculantes: de 2.782 para 2.635); para o dono: oito pares do STJ e do STF que também parecem contrários (seção 5 do relatório) e ajuste no `pet_sint` |
-| 32 | 047 | Boletins de tribunais na rodada, notícias só para tema já julgado, tese confirmada por duas fontes, IRDR sem tese e tipo de ato do STJ | em execução (aprovado em 2026-12-27); com a planilha do STF, a regra das duas fontes fica só para os temas 266, 950, 1348 e 1507 |
+| 32 | 047 | Boletins de tribunais na rodada, notícias só para tema já julgado, tese confirmada por duas fontes, IRDR sem tese e tipo de ato do STJ | feito: boletins do TJBA e do TRT3 **ligados**; notícias **desligadas** (5 de 12 teses iguais; mínimo 95%); regra das duas fontes pronta, sem nenhuma tese gravada; 609 IRDR sem tese; vinculantes seguem em 2.635 |
 | — | 026 | Nova tentativa única: TST e TSE | feito (327 enunciados do TST coletados; TSE continua bloqueado, 403) |
 | — | 032 | Pangea/BNP do CNJ | substituído pelo 044 |
 | — | 033 | Sinais de terceiros | substituído pelo 046 |
@@ -43,6 +43,4 @@ Ordem alterada pelo dono em 2026-12-01: 027, 028 e 030 antes de retomar o 018. P
 
 ## Paradas em aberto
 
-- **029, tipo de ato de CONTROVERSIA, PUIL e SIRDR do STJ:** o pandora_96 exige legal_case_type de lista fechada; (a) `tese` sem nível; (b) outro valor da lista; (c) só na exportação canônica. Detalhes em `docs/execucao/execucao_brief_029.md`.
-- **045, 612 IRDR de 19 tribunais (inclui os IRDR do TRF2, do TJSC e do TJES, das paradas 018 e 019):** só 90,0% dos textos do Pangea/BNP são iguais aos oficiais; há até tese com sentido oposto (TJPR 45). Opções: (a) não coletar; (b) só número, situação e questão, sem contar como vinculante; (c) tese com a marca "a conferir", sem contar como vinculante. Recomendação: (b). Detalhes em `docs/execucao/execucao_brief_045.md`.
-- **046, verificação pelas notícias, desligada:** a leitura pela IA não chegou a 95%. Opções: (a) ligar só os boletins de tribunais, lidos sem IA, depois de medir o acerto deles em separado; (b) novo brief para corrigir a leitura das notícias; (c) deixar desligada. Recomendação: (a). Detalhes em `docs/execucao/execucao_brief_046.md`.
+Nenhuma.
