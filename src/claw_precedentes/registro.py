@@ -371,6 +371,19 @@ def _texto_da_planilha_fica(
     return "".join(vigente.split()) == "".join(texto.split())
 
 
+def _copia_fica(
+    conexao: sqlite3.Connection, versao: sqlite3.Row | None, texto_tipo: str, fonte_id: str
+) -> bool:
+    """A tese copiada continua valendo enquanto a fonte oficial mostra só a questão."""
+    return (
+        versao is not None
+        and versao["texto_tipo"] == "TESE"
+        and texto_tipo == "QUESTAO"
+        and not fonte_id.startswith(PREFIXO_COPIA)
+        and (fonte_do_texto(conexao, versao["external_id"]) or "").startswith(PREFIXO_COPIA)
+    )
+
+
 def registrar_versao(
     conexao: sqlite3.Connection,
     pasta_dados: Path,
@@ -407,12 +420,13 @@ def registrar_versao(
         )
         resultado.novo_enunciado = True
 
-    if (
+    fica = _texto_da_planilha_fica(
+        conexao, pasta_dados, versao, texto, texto_tipo, enunciado.fonte_id
+    ) or _copia_fica(conexao, versao, texto_tipo, enunciado.fonte_id)
+    if not fica and (
         versao is None
         or versao["sha256_texto"] != sha
         or _oficial_sobre_reserva(conexao, ext, enunciado.fonte_id)
-    ) and not _texto_da_planilha_fica(
-        conexao, pasta_dados, versao, texto, texto_tipo, enunciado.fonte_id
     ):
         caminho = _gravar_txt(pasta_dados, enunciado, sha, texto)
         conexao.execute(

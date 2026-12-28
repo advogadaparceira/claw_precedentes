@@ -180,7 +180,10 @@ def test_exportar_pandora(banco: tuple[sqlite3.Connection, Path]) -> None:
     assert 'precedent_status_source: "CANCELADA"' in sumula
     assert "document_category" not in sumula and "document_id" not in sumula
     nao = resultado.contagens["nao_exportados"]
-    assert nao == {"STJ:CONTROVERSIA sem legal_case_type": 1, "sem texto": 1}
+    assert nao == {
+        "STJ:CONTROVERSIA: candidata a tema, e não tese: só na exportação canônica": 1,
+        "sem texto": 1,
+    }
 
 
 def test_registro_sem_texto_tem_origem_completa(banco: tuple[sqlite3.Connection, Path]) -> None:
@@ -427,3 +430,18 @@ def test_respostas_da_ia_nao_saem_na_entrega(banco: tuple[sqlite3.Connection, Pa
     (linha,) = [x for x in linhas if x["external_id"] == "TJSC:SUMULA:1"]
     tipos = [e["tipo"] for e in linha["eventos"]]
     assert "CLASSIFICACAO" not in tipos and "REVISAO_HUMANA" in tipos and "COLETA" in tipos
+
+
+def test_puil_vai_para_o_pandora_como_tese_sem_nivel(
+    banco: tuple[sqlite3.Connection, Path],
+) -> None:
+    conexao, pasta = banco
+    _registrar(conexao, pasta, "STJ:PUIL:9", "Tese inventada de PUIL.")
+    linha = _linhas(conexao, pasta)["STJ:PUIL:9"]
+    assert linha["pandora"]["legal_case_type"] == "tese"
+    assert linha["pandora"]["precedent_hierarchy"] is None
+    assert linha["conta_como_vinculante"] is False
+    resultado = exportacao.exportar_pandora(conexao, pasta, AGORA)
+    (arquivo,) = (resultado.caminho / "raw" / "legal_case").glob("STJ_PUIL_9_*.txt")
+    texto = arquivo.read_text(encoding="utf-8")
+    assert 'legal_case_type: "tese"' in texto and "\nprecedent_hierarchy:" not in texto

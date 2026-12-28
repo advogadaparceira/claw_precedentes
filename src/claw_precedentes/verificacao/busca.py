@@ -38,13 +38,13 @@ def _do_numero(suspeita: Suspeita) -> re.Pattern[str]:
 def candidatas(suspeita: Suspeita, itens: Sequence[Item], pesos: dict[str, float]) -> list[Item]:
     """Até ``POR_SUSPEITA`` páginas: primeiro pelo número ou processo, depois pelo assunto."""
     numero, banco = _do_numero(suspeita), suspeita.banco
-    questao = " ".join((banco.texto, str(banco.campos.get("titulo") or ""))) if banco else ""
+    questao = " ".join((banco.texto, str(banco.campos.get("titulo") or "")))
     palavras = _palavras(questao)
     achadas: list[tuple[float, str, Item]] = []
     for item in itens:
         procura = item.procura
         digitos = re.sub(r"(?<=\d)[.-](?=\d)", "", procura)
-        do_processo = banco is not None and any(
+        do_processo = any(
             re.search(rf"(?<!\d){p}(?!\d)", digitos) for p in banco.processos if len(p) >= 6
         )
         if numero.search(procura) or do_processo:

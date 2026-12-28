@@ -55,7 +55,7 @@ def test_efeito_por_especie(especie: str, tribunal: str, esperado: str | None) -
 
 def test_todo_irdr_e_iac_e_vinculante() -> None:
     chaves = [(e, f) for e, f in ef._tabela() if e in ("IRDR", "IAC")]
-    assert len(chaves) == 11  # 5 famílias com IRDR e 6 com IAC
+    assert len(chaves) == 12  # 6 famílias com IRDR e 6 com IAC
     for especie, familia in chaves:
         assert ef.efeito_de(especie, TRIBUNAIS[familia], None, None).valor == "VINCULANTE"
 

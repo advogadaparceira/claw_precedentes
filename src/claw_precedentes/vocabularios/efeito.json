@@ -39,6 +39,7 @@
     {"especie": "SUMULA", "familia": "TRF", "efeito": "ORIENTACAO"},
     {"especie": "PRECEDENTE_NORMATIVO", "familia": "TST", "efeito": "ORIENTACAO"},
     {"especie": "IAC", "familia": "TST", "efeito": "VINCULANTE"},
+    {"especie": "IRDR", "familia": "STM", "efeito": "VINCULANTE"},
     {"especie": "IRDR", "familia": "TST", "efeito": "VINCULANTE"},
     {"especie": "SUMULA", "familia": "STM", "efeito": "ORIENTACAO"},
     {"especie": "TEMA_REPETITIVO", "familia": "TNU", "efeito": "ORIENTACAO"},

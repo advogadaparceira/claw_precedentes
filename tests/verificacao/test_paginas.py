@@ -139,3 +139,58 @@ def test_andamento_no_lugar_da_tese_nao_e_tese() -> None:
     )
     (tema,) = paginas.ler_boletim(pdf)
     assert tema.tese == ""
+
+
+def test_formato_de_2025_separa_os_tribunais() -> None:
+    pdf = gerar_pdf(
+        [
+            [
+                "Repercussão Geral [Direito Naval]",
+                "Trânsito em julgado",
+                "Tema: 9001",
+                "RE 9900001",
+                "Data da publicação do acórdão: 14/10/2025",
+                "Data do trânsito em julgado: 20/11/2025",
+                "Tese firmada: É devida a taxa.",
+                "Recursos Repetitivos",
+                "Afetado",
+                "Tema: 9002",
+                "REsp 8800002/XX",
+                "Data da afetação: 15/10/2025",
+                "Tese firmada: Tema ainda não julgado.",
+            ]
+        ]
+    )
+    do_stf, do_stj = paginas.ler_boletim(pdf)
+    assert (do_stf.tribunal, do_stf.numero, do_stf.processo) == ("STF", "9001", "RE 9900001")
+    assert (do_stf.situacao, do_stf.data) == ("Trânsito em julgado", "20/11/2025")
+    assert do_stf.tese.startswith("É devida a taxa.")
+    assert (do_stj.tribunal, do_stj.tipo, do_stj.tese) == ("STJ", "tema", "")
+
+
+def test_iac_do_stj_nao_vira_tema_repetitivo() -> None:
+    pdf = gerar_pdf(
+        [
+            [
+                "Superior Tribunal de Justiça – Incidente de Assunção de Competência",
+                "Tema 20 – Julgado (REsp 8800020/XX).......2",
+            ],
+            ["Tema: 20", "Julgado | 14.10.2026", "Tese firmada: E devida a taxa."],
+        ]
+    )
+    (tema,) = paginas.ler_boletim(pdf)
+    assert (tema.tribunal, tema.tipo, tema.numero) == ("STJ", "iac", "20")
+
+
+def test_boletim_numerado_pelo_rotulo_do_link(tmp_path: object) -> None:
+    fonte = paginas.fontes()["verificacao-trt3"]
+    links = "".join(
+        f'<a href="https://{fonte["dominio"]}/{n}.pdf"><b>Boletim de Precedentes n. {n}</b> </a>'
+        for n in (88, 90, 89)
+    )
+    cliente = _cliente(tmp_path, {fonte["endereco"]: links})
+    assert [i.url[-6:-4] for i in paginas.ler_lista(cliente, "verificacao-trt3")] == [
+        "90",
+        "89",
+        "88",
+    ]

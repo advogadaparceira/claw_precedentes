@@ -169,6 +169,13 @@ def _numero(external_id: str) -> str:
     return external_id.rsplit(":", 1)[1]
 
 
+def rotulo_sem_a_tese(literal: str | None, convertida: str | None, rotulo: str) -> str:
+    """Rótulo do IRDR cuja tese o banco não tem: diz isso quando o caso já foi julgado."""
+    if convertida in SITUACOES_EM_VIGOR or convertida == "revisado":
+        return f"{literal}; tese não coletada, consultar o tribunal"
+    return rotulo if convertida or not literal else literal
+
+
 @cache
 def _rotulos_da_planilha() -> dict[str, str]:
     return {

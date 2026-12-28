@@ -6,5 +6,7 @@ compara com o banco.
 """
 
 MODULO = "verificacao"
-LIGADA = False
-"""Fora da rodada: a leitura das notícias acertou 93,8% dos campos, e o mínimo é 95% (brief 046)."""
+BOLETINS_LIGADOS = True
+"""Boletins de tribunais, lidos sem IA (brief 047)."""
+NOTICIAS_LIGADAS = False
+"""Notícias, com IA, só para tema já julgado e sem tese (brief 047)."""

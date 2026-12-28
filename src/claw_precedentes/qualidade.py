@@ -24,7 +24,7 @@ from claw_precedentes.efeito import VINCULANTE
 from claw_precedentes.exportacao import ORIGEM_OBRIGATORIA, em_brasilia, linhas_canonicas
 from claw_precedentes.fontes import pangea_bnp, pangea_bnp_tribunais, stf_planilha_rg
 from claw_precedentes.fontes.stf_paginas_sumulas import FONTES_EM_RODIZIO
-from claw_precedentes.leitura import contrariado_com_texto_novo
+from claw_precedentes.leitura import TESE_NAO_COLETADA, contrariado_com_texto_novo
 from claw_precedentes.verificacao.rodada import situacao_das_conferencias
 
 DIAS_SEM_COLETA = 14
@@ -194,12 +194,12 @@ def _reserva_dos_tribunais(conexao: sqlite3.Connection) -> dict[str, str]:
 
 
 def _verificacao(conexao: sqlite3.Connection) -> dict[str, Any]:
-    """Conferência pelas notícias (brief 046): totais, links a olhar e a última execução."""
+    """Conferência por boletins e notícias: totais, links e a última execução."""
     execucoes = _execucoes(conexao, verificacao.MODULO).get("acervo", [])
     ultima = execucoes[-1] if execucoes else None
     return {
         **situacao_das_conferencias(conexao),
-        "ligada": verificacao.LIGADA,
+        "ligada": verificacao.BOLETINS_LIGADOS or verificacao.NOTICIAS_LIGADAS,
         "ultima_execucao": ultima
         and {c: ultima[c] for c in ("inicio", "fase", "erro", "contagens") if c in ultima},
     }
@@ -340,12 +340,9 @@ def _pontos(dados: dict[str, Any], anterior: dict[str, Any] | None) -> list[str]
     if n := len(dados["sem_origem"]):
         pontos.append(_plural(n, "registro sem origem completa", "registros sem origem completa"))
     conferidos, antes = dados["verificacao"], (anterior or {}).get("verificacao", {})
-    for campo, um, varios in (
-        ("lacunas_abertas", "lacuna nova apontada", "lacunas novas apontadas"),
-        ("divergencias", "divergência nova apontada", "divergências novas apontadas"),
-    ):
-        if n := len(set(conferidos[campo]) - set(antes.get(campo, {}))):
-            pontos.append(_plural(n, um, varios) + " pelas notícias")
+    if n := len(set(conferidos["divergencias"]) - set(antes.get("divergencias", {}))):
+        novas = _plural(n, "divergência nova apontada", "divergências novas apontadas")
+        pontos.append(f"{novas} pelos boletins")
     if (ultima := conferidos["ultima_execucao"]) and ultima["fase"] != "CONCLUIDA":
         pontos.append(f"a última verificação não terminou: {ultima['erro']}")
     ia = dados["classificacao"]
@@ -420,6 +417,13 @@ def medir(
                 if linha["motivo_nao_vinculante"] and linha["efeito"] == VINCULANTE
             ).most_common()
         ),
+        "irdr_sem_tese": dict(
+            Counter(
+                linha["court_name"]
+                for linha in linhas
+                if linha["motivo_sem_tese"] == TESE_NAO_COLETADA
+            ).most_common()
+        ),
         "planilha_do_stf": _planilha_do_stf(conexao),
         "execucoes_sem_fim": _sem_fim(conexao),
         "verificacao": _verificacao(conexao),
@@ -448,29 +452,29 @@ def _data(momento: str | None) -> str:
     return (em_brasilia(momento) or "nunca")[:16]
 
 
-def _linhas_da_verificacao(conferidos: dict[str, Any]) -> list[str]:
-    """Totais e links; com o passo desligado, avisa, para o zero não parecer acervo conferido."""
+def _linhas_da_verificacao(conferidos: dict[str, Any], irdr: dict[str, int]) -> list[str]:
+    """Até cinco linhas; com o passo desligado, avisa, para o zero não parecer acervo conferido."""
+
+    def com_link(campo: str) -> str:
+        links = [f"[{ext}]({url})" for ext, url in conferidos[campo].items()]
+        return _milhar(len(links)) + (f": {_alguns(links)}" if links else "")
+
     linhas = []
     if not conferidos["ligada"]:
-        linhas.append("- **Passo desligado na rodada:** a leitura não passou na medição.")
-        if not any(conferidos[c] for c in ("confirmados", "lacunas_abertas", "divergencias")):
-            return linhas
-    fechadas = conferidos["lacunas_fechadas"]
-    linhas.append(
-        f"- **Confirmados:** {_milhar(conferidos['confirmados'])};"
-        f" **lacunas fechadas:** {_alguns(fechadas) or 'nenhuma'}"
-    )
-    for campo, nome in (("lacunas_abertas", "Lacunas abertas"), ("divergencias", "Divergências")):
-        links = [f"[{ext}]({url})" for ext, url in conferidos[campo].items()]
-        linhas.append(
-            f"- **{nome}:** {_milhar(len(links))}" + (f": {_alguns(links)}" * bool(links))
-        )
-    if so_da_pagina := conferidos["divergencias_so_da_pagina"]:
-        linhas.append(
-            f"- **Diferença só na página, com o site oficial relido:** {len(so_da_pagina)}"
-        )
-    if avisos := [f"{ext} ({o_que})" for ext, o_que in conferidos["avisos_da_ia"].items()]:
-        linhas.append(f"- **Textos que a IA mandou olhar:** {len(avisos)}: {_alguns(avisos)}")
+        linhas.append("- **Passo desligado na rodada.**")
+    if conferidos["ligada"] or conferidos["confirmados"]:
+        por_duas = conferidos["teses_por_duas_fontes"]
+        linhas += [
+            f"- **Enunciados confirmados:** {_milhar(conferidos['confirmados'])}",
+            f"- **Teses gravadas por duas fontes:** {_alguns(por_duas) or 'nenhuma'}",
+            f"- **Teses em uma só fonte, à espera de outra** (não é tarefa do dono):"
+            f" {com_link('teses_localizadas')}",
+            f"- **Divergências:** {com_link('divergencias')}",
+        ]
+    if irdr:
+        por_tribunal = ", ".join(f"{tribunal} {n}" for tribunal, n in irdr.items())
+        total = _milhar(sum(irdr.values()))
+        linhas.append(f"- **IRDR sem a tese, a consultar no tribunal:** {total} ({por_tribunal})")
     return linhas
 
 
@@ -542,8 +546,8 @@ def texto(dados: dict[str, Any]) -> str:
     sem_fim = [f"{e['fonte_id']} em {_data(e['inicio'])}" for e in dados["execucoes_sem_fim"]]
     linhas.append(f"- **Execuções interrompidas, sem registro de fim:** {_alguns(sem_fim) or '0'}")
 
-    linhas += ["", "## Conferência pelas notícias", ""]
-    linhas += _linhas_da_verificacao(dados["verificacao"])
+    linhas += ["", "## Conferência por boletins e notícias", ""]
+    linhas += _linhas_da_verificacao(dados["verificacao"], dados["irdr_sem_tese"])
 
     linhas += ["", "## Classificação por área", ""]
     linhas.append(f"- **Classificados:** {_milhar(ia['classificados'])} de {_milhar(ia['textos'])}")

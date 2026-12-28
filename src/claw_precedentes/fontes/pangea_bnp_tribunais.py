@@ -1,8 +1,9 @@
-"""Fonte: consulta pública do Pangea/BNP, do CNJ, para tribunais que o banco não tinha (brief 045).
+"""Fonte: consulta pública do Pangea/BNP, do CNJ, para tribunais que o banco não tinha (045 e 047).
 
 Mesma busca de ``pangea_bnp``: uma consulta por tribunal, com as espécies juntas e os cancelados.
-Só entram as espécies em que, nos tribunais que o banco já tem, 95% dos textos ou mais são iguais
-aos oficiais na leitura. Medição de 26/12/2026: súmulas 100%, IAC 97,4%, IRDR 90% (fora).
+Só entra a tese das espécies em que, nos tribunais que o banco já tem, 95% dos textos ou mais são
+iguais aos oficiais na leitura. Medição de 26/12/2026: súmulas 100%, IAC 97,4%, IRDR 90%.
+O IRDR entra só com número, situação e questão: a tese dele não vai para o banco em campo nenhum.
 
 Texto: ``tese`` pela regra ``html_v1`` + pontas (o serviço põe ``<br>``). Texto com problema não é
 gravado: o IAC entra só com a questão, a súmula entra sem texto, e os dois vão para ``a_conferir``.
@@ -40,30 +41,42 @@ log = logging.getLogger(__name__)
 
 MODULO = "coleta"
 METODO_TEXTO = f"{METODO_HTML}+pontas (campo tese do Pangea/BNP)"
+METODO_QUESTAO = f"{METODO_HTML}+pontas (campo questao do Pangea/BNP)"
 TETO_DA_RODADA = 60
 """Acessos por rodada para todos estes tribunais, sem contar os do STF."""
-ESPECIES = {"SUM": "SUMULA", "IAC": "IAC"}
+ESPECIES = {"SUM": "SUMULA", "IAC": "IAC", "IRDR": "IRDR"}
+FORA = ("highlight",)
+FORA_DO_IRDR = ("highlight", "historico", "tese")
+"""O realce da busca repete a tese; o histórico é a atualização interna do serviço."""
+QUESTAO_A_CONFERIR = "a conferir com o tribunal"
 TRIBUNAIS: dict[str, tuple[str, ...]] = {
-    "TJGO": ("SUM", "IAC"),
-    "TJPE": ("SUM", "IAC"),
-    "TJMA": ("IAC",),
-    "TJRN": ("IAC",),
-    "TJSE": ("IAC",),
-    "TJAP": ("IAC",),
-    "TJSC": ("IAC",),
-    "TJES": ("SUM", "IAC"),
-    "TJPA": ("SUM", "IAC"),
-    "TJCE": ("IAC",),
-    "TJBA": ("IAC",),
-    "TRF1": ("IAC",),
-    "TRF2": ("IAC",),
-    "TRF3": ("SUM", "IAC"),
-    "TRT13": ("IAC",),
-    "TRT22": ("IAC",),
+    "TJGO": ("SUM", "IAC", "IRDR"),
+    "TJPE": ("SUM", "IAC", "IRDR"),
+    "TJMA": ("IAC", "IRDR"),
+    "TJRN": ("IAC", "IRDR"),
+    "TJSE": ("IAC", "IRDR"),
+    "TJAP": ("IAC", "IRDR"),
+    "TJSC": ("IAC", "IRDR"),
+    "TJES": ("SUM", "IAC", "IRDR"),
+    "TJPA": ("SUM", "IAC", "IRDR"),
+    "TJCE": ("IAC", "IRDR"),
+    "TJBA": ("IAC", "IRDR"),
+    "TRF1": ("IAC", "IRDR"),
+    "TRF2": ("IAC", "IRDR"),
+    "TRF3": ("SUM", "IAC", "IRDR"),
+    "TRT13": ("IAC", "IRDR"),
+    "TRT22": ("IAC", "IRDR"),
+    "TJMT": ("IRDR",),
+    "TRT16": ("IRDR",),
+    "STM": ("IRDR",),
 }
-"""Espécies de cada tribunal; TJMT, TRT16 e STM só têm IRDR no Pangea/BNP."""
+"""Espécies de cada tribunal; o TJPB fica fora: o banco tem mais IRDR pela página dele."""
 
 _ESTRAGADO = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffd¿]|Ã[\x80-\xbf]|â€")
+_CORTADA = re.compile(
+    r"\s(?:[aeo]s?|d[aeo]s?|n[ao]s?|em|que|com|para|por|ou|um|uma)\Z", re.IGNORECASE
+)
+"""Termina em artigo ou preposição: o serviço cortou o texto."""
 _REGISTRO_DE_TESTE = re.compile(r"(?i)teste\b.{0,20}")
 
 
@@ -86,6 +99,8 @@ class Precedente:
         """(texto, tipo) a gravar; texto vazio quando não há o que usar."""
         if self.texto and self.problema is None:
             return self.texto, "ENUNCIADO" if self.especie == "SUMULA" else "TESE"
+        if self.especie == "IRDR":
+            return ("" if self.problema else self.questao), "QUESTAO"
         questao = "" if _ESTRAGADO.search(self.questao) else self.questao
         return ("" if self.especie == "SUMULA" else questao), "QUESTAO"
 
@@ -115,6 +130,14 @@ def problema_do_texto(external_id: str, bruto: str, texto: str) -> str | None:
     return motivo_sem_tese(external_id, "TESE", None, texto)
 
 
+def problema_da_questao(bruto: str, questao: str) -> str | None:
+    """Por que a questão de um IRDR não serve; ``None`` se serve ou está vazia."""
+    if _ESTRAGADO.search(questao):
+        return "questão com caracteres estragados"
+    limite = pangea_bnp.LIMITE_TEXTO - pangea_bnp.FOLGA_DO_LIMITE
+    return "questão cortada" if len(bruto) >= limite or _CORTADA.search(questao) else None
+
+
 def _na_leitura(texto: str) -> str:
     """Só letras e números, sem acento nem maiúscula."""
     simples = unicodedata.normalize("NFKD", texto).casefold()
@@ -136,31 +159,41 @@ def ler_precedente(
         raise FonteInvalida(f"{item.get('id')}: data de atualização inválida: {erro}") from erro
     especie = ESPECIES[item["tipo"]]
     external_id = formar(tribunal, especie, str(numero))
-    texto = _texto(item.get("tese"))
+    texto, questao = _texto(item.get("tese")), _texto(item.get("questao"))
+    fora: tuple[str, ...] = FORA
+    problema = problema_do_texto(external_id, str(item.get("tese") or ""), texto)
+    if especie == "IRDR":
+        texto, fora = "", FORA_DO_IRDR
+        problema = problema_da_questao(str(item.get("questao") or ""), questao)
     return Precedente(
         external_id,
         especie,
         numero,
         situacao,
         texto,
-        _texto(item.get("questao")),
-        problema_do_texto(external_id, str(item.get("tese") or ""), texto),
+        questao,
+        problema,
         atualizado,
-        {k: v for k, v in item.items() if k != "highlight"},
+        {k: v for k, v in item.items() if k not in fora},
     )
 
 
+def _usado(p: Precedente) -> str:
+    return p.questao if p.especie == "IRDR" else p.texto
+
+
 def marcar_repetidos(precedentes: list[Precedente]) -> list[Precedente]:
-    """O mesmo texto em números diferentes da mesma espécie: nenhum dos dois é usado."""
+    """O mesmo texto (no IRDR, a questão) em números diferentes: nenhum dos dois é usado."""
     grupos: dict[tuple[str, str], list[int]] = defaultdict(list)
     for p in precedentes:
-        if p.texto:
-            grupos[(p.especie, _na_leitura(p.texto))].append(p.numero)
+        if usado := _usado(p):
+            grupos[(p.especie, _na_leitura(usado))].append(p.numero)
     marcados = []
     for p in precedentes:
-        outros = [n for n in grupos.get((p.especie, _na_leitura(p.texto)), []) if n != p.numero]
-        if p.texto and outros and p.problema is None:
-            motivo = f"mesmo texto do número {', '.join(map(str, outros))}"
+        outros = [n for n in grupos.get((p.especie, _na_leitura(_usado(p))), []) if n != p.numero]
+        if outros and p.problema is None:
+            o_que = "mesma questão" if p.especie == "IRDR" else "mesmo texto"
+            motivo = f"{o_que} do número {', '.join(map(str, outros))}"
             p = Precedente(**{**p.__dict__, "problema": motivo})
         marcados.append(p)
     return marcados
@@ -203,7 +236,7 @@ class FonteBnp:
     @property
     def ajuda(self) -> str:
         """Descrição curta para a linha de comando."""
-        nomes = {"SUM": "súmulas", "IAC": "IAC"}
+        nomes = {"SUM": "súmulas", "IAC": "IAC", "IRDR": "IRDR sem a tese"}
         return f"{self.TRIBUNAL}: {' e '.join(nomes[t] for t in self.tipos)} pelo Pangea/BNP"
 
     def _registrar_fonte(self, conexao: sqlite3.Connection) -> None:
@@ -288,6 +321,8 @@ class FonteBnp:
                 "metodo_texto": METODO_TEXTO,
                 "problema_do_texto": p.problema,
             }
+            if p.especie == "IRDR":
+                campos |= {"metodo_texto": METODO_QUESTAO, "marca_da_questao": QUESTAO_A_CONFERIR}
             resultado = registro.registrar_versao(
                 conexao, pasta, enunciado, texto, tipo, campos, captura_id, exec_id, p.situacao
             )

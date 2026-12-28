@@ -8,6 +8,7 @@ import io
 import logging
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
 from html.parser import HTMLParser
@@ -239,13 +240,15 @@ def ler_lista(cliente: ClienteHttp, fonte_id: str, listas: int = 1) -> list[Item
 
 def _boletins(fonte: dict[str, Any], conteudo: str) -> list[Item]:
     achados = {}
-    for url in re.findall(r'href="([^"]+\.pdf)"', conteudo):
-        marca = re.search(fonte["padrao"], url)
+    for url, rotulo in re.findall(r'(?s)href="([^"]+\.pdf)"[^>]*>(.*?)</a>', conteudo):
+        no_rotulo = fonte.get("numero_no") == "rotulo"
+        marca = re.search(
+            fonte["padrao"], espacos(re.sub(r"<[^>]+>", " ", rotulo)) if no_rotulo else url
+        )
         if marca and fonte["dominio"] in url:
-            ordem = (int(marca[2]), int(marca[1]))
-            achados[ordem] = Item(
-                fonte["fonte_id"], url, f"{fonte['veiculo']} n. {ordem[1]}/{ordem[0]}"
-            )
+            numero, ano = int(marca[1]), int(marca[2]) if marca.re.groups > 1 else 0
+            nome = f"{fonte['veiculo']} n. {numero}" + (f"/{ano}" if ano else "")
+            achados[(ano, numero)] = Item(fonte["fonte_id"], url, nome)
     if not achados:
         raise FalhaDeAcesso(f"{fonte['endereco']}: nenhum boletim na lista")
     return [achados[ordem] for ordem in sorted(achados, reverse=True)]
@@ -253,7 +256,7 @@ def _boletins(fonte: dict[str, Any], conteudo: str) -> list[Item]:
 
 _SUMARIO = re.compile(
     r"(?i)(?P<stf>Supremo Tribunal Federal\s*[–-])"
-    r"|(?P<stj>Superior Tribunal de Justi\S+\s*[–-])"
+    r"|(?P<stj>Superior Tribunal de Justi\S+\s*[–-]\s*(?P<stj_iac>Incidente de Assun)?)"
     r"|Tribunal de Justi\S+ do Estado da Bahia\s*[–-]\s*(?P<tjba>IRDR|IAC)"
     r"|Tema\s+(?P<numero>[\d.]+)\s*[–-]\s*(?P<situacao>[^(]+?)\s*\((?P<processo>[^)]*)\)\s*\.{3}"
 )
@@ -262,8 +265,14 @@ _DE_2026 = re.compile(
     r"(?P<data>\d\d\.\d\d\.\d{4})"
 )
 _DE_2025 = re.compile(
-    r"(?m)^(?P<secao>Repercussão Geral|Recursos? Repetitivos?)\s*\n(?P<situacao>[^\n]+)\n"
-    r"\s*Tema:\s*(?P<numero>[\d.]+)"
+    r"(?m)^[ \t]*(?P<secao>Repercussão Geral|Recursos? Repe\S+vos?|Incidente de \S+ de [^\n\[]+?)"
+    r"[ \t]*(?:\[[^\]\n]*\])?[ \t]*\n(?P<situacao>(?:(?![ \t]*Tema:)[^\n]*\n){1,6}?)"
+    r"[ \t]*Tema:\s*(?P<numero>[\d.]+)"
+)
+"""A situação pode ter mais de uma linha; a última diz o andamento."""
+_PROCESSO_DE_2025 = re.compile(
+    r"\n[ \t]*((?:RE|ARE|REsp|AREsp|EREsp|EAREsp|RMS|CC|HC|Pet|PUIL|IRDR|IAC)s? \d[^\n]*"
+    r"(?:\n[ \t]*(?!Data)[^\n]*\d/[A-Z]{2}[^\n]*)*)\n"
 )
 _TITULO_DE_PARTE = re.compile(
     r"(?i)SUPREMO TRIBUNAL FEDERAL\s*[–-]|SUPERIOR TRIBUNAL DE JUSTI\S+\s*[–-]"
@@ -275,10 +284,16 @@ _TITULO_NO_PE = re.compile(
 """Título de seção que o PDF entrega no fim da página, no meio da frase que continua na outra."""
 _TESE = re.compile(
     r"(?s)Tese\s+\S*rmada[^:\n]*:\s*(.+?)"
-    r"(?=(?<![,;:\s])\s*\n\s*\n|\n\s*Anota\S+ |\n\s*(?:Modula|Tema:)|\Z)"
+    r"(?=(?<![,;:\s])\s*\n\s*\n(?!\s*\(?(?:\d{1,2}|[ivxIVX]{1,4}|[b-h])\s?[.)–-]\s)"
+    r"|\n\s*Anota\S+ |\n\s*(?:Modula|Tema:)|\Z)"
 )
+"""Linha em branco encerra a tese, salvo antes do item seguinte dela (``II -``, ``2.``, ``b)``)."""
 _ANDAMENTO = re.compile(r"(?:O|A)\s[^,.;]{3,50},\s+por\s+(?:unanimidade|maioria)\b")
 """``O Tribunal, por unanimidade, reconheceu…``: andamento que o boletim põe no lugar da tese."""
+_AVISO = re.compile(
+    r"(?i)tema ainda n.o julgado|julgado o m.rito do tema, mas sem|considerando a extens.o da tese"
+)
+"""Aviso do núcleo no lugar da tese."""
 _SINAL_NO_LUGAR_DE_LETRA = re.compile(r"[ƟơƞƩƫİĨﬀ-ﬆ\ufffd]")
 
 
@@ -308,7 +323,7 @@ def _do_sumario(inteiro: str) -> dict[str, list[tuple[str, str, str]]]:
     for marca in _SUMARIO.finditer(inteiro):
         if marca["stf"] or marca["stj"] or marca["tjba"]:
             tribunal = "STF" if marca["stf"] else "STJ" if marca["stj"] else "TJBA"
-            tipo = (marca["tjba"] or "tema").lower()
+            tipo = "iac" if marca["stj_iac"] else (marca["tjba"] or "tema").lower()
         elif tribunal:
             dados = (f"{tribunal}:{tipo}", _chave(marca["situacao"]), espacos(marca["processo"]))
             linhas.setdefault(marca["numero"].replace(".", ""), []).append(dados)
@@ -322,6 +337,26 @@ def _dono(linhas: list[tuple[str, str, str]], situacao: str) -> tuple[str, str] 
     if len({linha[0] for linha in linhas}) != 1:
         return None
     return linhas[0][0], linhas[0][2]
+
+
+def _data_em_2025(situacao: str, corpo: str) -> str:
+    """Primeira data do tema; a de trânsito só com o rótulo de trânsito."""
+    for rotulo, dia in re.findall(r"\n\s*Data([^:\n]*):\s*(\d\d/\d\d/\d{4})", corpo):
+        if "nsito" not in situacao or "nsito" in rotulo:
+            return str(dia)
+    return ""
+
+
+def _dono_em_2025(secao: str, processo: str) -> tuple[str, str]:
+    """Tribunal e tipo pelo título da seção; IRDR e IAC, pela classe do processo."""
+    if secao.startswith("Reper"):
+        return "STF:tema", processo
+    if secao.startswith("Recurso"):
+        return "STJ:tema", processo
+    tipo = "iac" if "Assun" in secao else "irdr"
+    return (
+        "STJ" if re.match(r"\w*(?:REsp|RMS|CC|Pet)", processo) else "TJBA"
+    ) + f":{tipo}", processo
 
 
 def _emendar(paginas: list[str]) -> str:
@@ -357,22 +392,32 @@ def ler_boletim(conteudo: bytes) -> list[NoBoletim]:
             corpo, dia = _TITULO_DE_PARTE.split(corpo)[0], marca["data"].replace(".", "/")
             dono = _dono(sumario.get(numero, []), situacao)
         else:
-            processo = re.search(r"\n\s*((?:RE|ARE|REsp|AREsp|EREsp)s? \d[^\n]*)\n", corpo)
-            data = re.search(r"\nData d[^:\n]*:\s*(\d\d/\d\d/\d{4})", corpo)
-            dia = data[1] if data else ""
-            tribunal = "STF:tema" if marca["secao"].startswith("Reper") else "STJ:tema"
-            dono = (tribunal, espacos(processo[1])) if processo else None
+            corpo = corpo[corpo.index("Tema:") :]
+            linhas = [espacos(linha) for linha in marca["situacao"].split("\n") if linha.strip()]
+            situacao = linhas[-1] if linhas else ""
+            processo = _PROCESSO_DE_2025.search(corpo + "\n")
+            dia = _data_em_2025(situacao, corpo)
+            dono = _dono_em_2025(marca["secao"], espacos(processo[1])) if processo else None
         if dono is None:
             continue
         tese = _TESE.search(corpo)
-        texto_da_tese = espacos(tese[1]) if tese else ""
-        if _ANDAMENTO.match(texto_da_tese):
+        texto_da_tese = espacos(tese[1]).removeprefix(": ") if tese else ""
+        if _ANDAMENTO.match(texto_da_tese) or _AVISO.match(texto_da_tese):
             texto_da_tese = ""
         tribunal, tipo = dono[0].split(":")
         temas.append(
             NoBoletim(tribunal, tipo, numero, situacao, dia, dono[1], texto_da_tese, corpo)
         )
     return temas
+
+
+def leitor_de(fonte: dict[str, Any]) -> Callable[[bytes], list[NoBoletim]]:
+    """Leitor do formato da fonte de boletim."""
+    if fonte.get("formato") == "trt3":
+        from claw_precedentes.verificacao import boletim_trt3
+
+        return boletim_trt3.ler
+    return ler_boletim
 
 
 def _chave(situacao: str) -> str:

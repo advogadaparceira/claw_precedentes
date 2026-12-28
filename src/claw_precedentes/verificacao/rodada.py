@@ -1,9 +1,10 @@
-"""A rodada de verificação: listas, páginas, IA, comparação e registro (brief 046).
+"""A rodada de verificação: listas, páginas, IA, comparação e registro (briefs 046 e 047).
 
-Primeiro busca as páginas, sem o modelo na memória; depois pede a vez e lê uma a uma. A página
-não é guardada: fica o evento, com título, veículo, data, endereço, hora da leitura, impressão
-digital, campos lidos e a tese citada. O que já foi conferido só volta a ser gravado se o
-resultado mudar.
+Os boletins de tribunais conferem o acervo inteiro, sem IA. As notícias só procuram a tese de
+tema que o tribunal já julgou e que está sem ela. Primeiro busca as páginas, sem o modelo na
+memória; depois pede a vez e lê uma a uma. A página não é guardada: fica o evento, com título,
+veículo, data, endereço, hora da leitura, impressão digital, campos lidos e a tese citada. O que
+já foi conferido só volta a ser gravado se o resultado mudar.
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -47,25 +47,34 @@ from claw_precedentes.verificacao import (
     busca,
     comparacao,
     documento,
+    duas_fontes,
     paginas,
     suspeitas,
 )
 from claw_precedentes.verificacao.comparacao import CONFIRMA, DIVERGE, LACUNA, NAO_SERVE, Resultado
-from claw_precedentes.verificacao.extracao import PROMPT_VERSAO, Lido, RespostaInvalida, extrair
+from claw_precedentes.verificacao.extracao import (
+    PROMPT_VERSAO,
+    Lido,
+    RespostaInvalida,
+    extrair,
+    processos,
+)
 
 log = logging.getLogger(__name__)
 
 TETO_POR_SITE = 40
-MINUTOS_DE_IA = 90.0
+MINUTOS_DE_IA = 30.0
 LISTAS_DO_CONJUR = 3
 BOLETINS_POR_RODADA = 2
 MAX_DOCUMENTOS = 2
 PARA_A_PROXIMA = "PARA A PRÓXIMA"
 """Documento que o teto de acessos não deixou abrir: a página volta à fila na outra rodada."""
-_SEM_RELEITURA = frozenset({"portal.stf.jus.br", "pangeabnp.pdpj.jus.br"})
-"""Endereços que não se releem: o do STF responde 403, e o Pangea/BNP não é página oficial."""
+_SEM_RELEITURA = frozenset({"portal.stf.jus.br", "pangeabnp.pdpj.jus.br", "pangea.trt4.jus.br"})
+"""Endereços que não se releem: o do STF responde 403, e os dois Pangea são consultas por
+formulário, e não página oficial."""
 
 
+TESE_LOCALIZADA = "tese localizada em notícia"
 OFICIAL_CONFIRMA = "o texto guardado é o da página oficial"
 DATAS_TAMBEM = OFICIAL_CONFIRMA + ", e as datas também"
 PERTO_DO_TEXTO = 3000
@@ -80,6 +89,8 @@ class Opcoes:
     boletins: int = BOLETINS_POR_RODADA
     minutos_de_ia: float = MINUTOS_DE_IA
     teto_por_site: int = TETO_POR_SITE
+    com_boletins: bool = True
+    com_noticias: bool = True
 
 
 @dataclass
@@ -90,6 +101,7 @@ class Resumo:
     contagens: Counter[str] = field(default_factory=Counter)
     sites_pulados: dict[str, str] = field(default_factory=dict)
     sem_vez: str | None = None
+    teses: duas_fontes.Resumo = field(default_factory=duas_fontes.Resumo)
 
     def dados(self) -> dict[str, Any]:
         """Tudo em um dicionário só."""
@@ -97,6 +109,8 @@ class Resumo:
             **dict(self.contagens),
             "resultados": dict(self.resultados),
             "sites_pulados": self.sites_pulados,
+            "teses_por_duas_fontes": self.teses.gravadas,
+            "teses_nao_gravadas": self.teses.recusadas,
             **({"sem_a_vez": self.sem_vez} if self.sem_vez else {}),
         }
 
@@ -203,34 +217,41 @@ class Verificador:
         self.resumo = Resumo()
         self.vistas = conferencias(conexao)
         self._oficiais: dict[str, str] = {}
+        self._procurados: frozenset[str] = frozenset()
         self._gasto = 0.0
 
-    def escolher(self, agora: datetime) -> list[paginas.Item]:
-        """Páginas a abrir: as das suspeitas primeiro, depois as notícias novas de precedentes."""
+    def escolher(self) -> list[paginas.Item]:
+        """Boletins mais novos e, para cada tema julgado sem tese, as notícias que o citam."""
         itens: list[paginas.Item] = []
         boletins: list[paginas.Item] = []
+        alvos = [
+            s
+            for s in (
+                suspeitas.julgados_sem_tese(self.conexao, self.pasta)
+                if self.opcoes.com_noticias
+                else ()
+            )
+            if not self.opcoes.alvos or s.external_id in self.opcoes.alvos
+        ]
+        self._procurados = frozenset(s.external_id for s in alvos)
+        self.resumo.contagens["julgados_sem_tese"] = len(alvos)
         for fonte_id, fonte in paginas.fontes().items():
+            if not (self.opcoes.com_boletins if fonte.get("oficial") else alvos):
+                continue
             try:
                 lista = paginas.ler_lista(self.cliente, fonte_id, self.opcoes.listas_do_conjur)
             except (AcessoProibido, FalhaDeAcesso) as erro:
                 self._pular(fonte_id, erro)
                 continue
             if fonte.get("oficial"):
-                boletins = lista[: self.opcoes.boletins]
+                boletins += lista[: self.opcoes.boletins]
             else:
                 itens += lista
         escolhidas: dict[str, paginas.Item] = {i.url: i for i in boletins}
         pesos = busca.pesos(itens)
-        todas = suspeitas.montar(self.conexao, self.pasta, agora)
-        alvos = [s for s in todas if not self.opcoes.alvos or s.external_id in self.opcoes.alvos]
-        self.resumo.contagens["suspeitas"] = len(alvos)
         for suspeita in alvos:
             for item in busca.candidatas(suspeita, itens, pesos):
                 escolhidas.setdefault(item.url, item)
-        if not self.opcoes.alvos:
-            escolhidas |= {
-                i.url: i for i in itens if i.url not in escolhidas and paginas.fala_de_precedente(i)
-            }
         return self._novas(escolhidas.values())
 
     def _novas(self, itens: Collection[paginas.Item]) -> list[paginas.Item]:
@@ -273,7 +294,7 @@ class Verificador:
 
     def _boletim(self, item: paginas.Item, conteudo: bytes) -> None:
         try:
-            temas = paginas.ler_boletim(conteudo)
+            temas = paginas.leitor_de(paginas.fontes()[item.fonte_id])(conteudo)
         except Exception as erro:  # o pypdf levanta tipos variados para arquivo cortado
             log.warning("%s: boletim que não abre: %r", item.url, erro)
             self.resumo.contagens["paginas_com_erro"] += 1
@@ -360,11 +381,33 @@ class Verificador:
             return
         extras = {"modelo": provedor.identificador, "prompt_versao": PROMPT_VERSAO}
         for lido in lidos:
-            self._conferir(item, pagina, lido, extras)
+            self._localizar(item, pagina, lido, extras)
         if not lidos:
             motivo = ("a página não tem precedente como assunto",)
             self._anotar(item, pagina, None, Resultado(NAO_SERVE, motivo), extras)
         self.conexao.commit()
+
+    def _localizar(
+        self, item: paginas.Item, pagina: paginas.Pagina, lido: Lido, extras: dict[str, Any]
+    ) -> None:
+        """A notícia só diz onde está a tese que falta; não confirma nem contradiz o banco."""
+        banco = comparacao.procurar(self.conexao, self.pasta, lido)
+        mais = dict(extras)
+        if banco is None or banco.external_id not in self._procurados:
+            resultado = Resultado(NAO_SERVE, ("não é tema julgado e sem tese no banco",))
+        elif (motivo := _nao_identifica(lido, banco)) is not None:
+            resultado = Resultado(NAO_SERVE, (motivo,), banco.external_id)
+        elif not lido.tese:
+            resultado = Resultado(NAO_SERVE, ("a página não transcreve a tese",), banco.external_id)
+        else:
+            resultado = Resultado(LACUNA, (TESE_LOCALIZADA,), banco.external_id)
+            if not banco.processos:
+                mais["processo_nao_conferido"] = True
+            if not tese_inteira(lido.tese, pagina.texto):
+                mais["tese_incompleta"] = True
+            if examinados := self._documentos(pagina, lido, banco):
+                mais["documentos"] = examinados
+        self._anotar(item, pagina, lido, resultado, mais)
 
     def _conferir(
         self, item: paginas.Item, pagina: paginas.Pagina, lido: Lido, extras: dict[str, Any]
@@ -469,41 +512,82 @@ class Verificador:
                 continue
             lido = Lido(**antes["campos"])
             banco = comparacao.procurar(self.conexao, self.pasta, lido)
+            fonte = next(f for f in paginas.fontes().values() if f["veiculo"] == antes["veiculo"])
+            if not fonte.get("oficial") and (banco is None or not banco.tem_tese):
+                continue
             resultado = comparacao.comparar(lido, banco)
+            if not fonte.get("oficial") and resultado.tipo == DIVERGE:
+                motivos = ("o banco já tem a tese, com outro texto",)
+                resultado = Resultado(NAO_SERVE, motivos, resultado.external_id)
             motivo = "; ".join(resultado.motivos)
             if (antes["resultado"], antes["motivo"]) == (resultado.tipo, motivo):
                 continue
-            fixos = ("titulo", "veiculo", "data_da_pagina", "data_na_lista", "url", "lida_em")
-            base = {c: antes.get(c) for c in (*fixos, "sha256_pagina", "modelo", "prompt_versao")}
-            fonte_id = next(
-                (f for f, d in paginas.fontes().items() if d["veiculo"] == antes["veiculo"]), MODULO
+            fixos: tuple[str, ...] = (
+                "titulo",
+                "veiculo",
+                "data_da_pagina",
+                "data_na_lista",
+                "url",
+                "lida_em",
             )
+            fixos += ("sha256_pagina", "modelo", "prompt_versao", "letras_trocadas_no_pdf")
+            base = {c: antes[c] for c in fixos if c in antes}
             extras = {"recomparado_em": agora_utc(), "resultado_anterior": antes["resultado"]}
-            _gravar(self.conexao, self.exec_id, fonte_id, base, lido, resultado, extras)
+            _gravar(self.conexao, self.exec_id, fonte["fonte_id"], base, lido, resultado, extras)
             self.resumo.contagens["resultados_mudados"] += 1
             log.info("%s: %s → %s", url, antes["resultado"], resultado.tipo)
         self.conexao.commit()
+
+    def gravar_teses(self) -> None:
+        """Teses que duas fontes transcrevem igual; a conferência seguinte já as vê no banco."""
+        if not self.opcoes.com_boletins:
+            return
+        self.resumo.teses = duas_fontes.gravar(
+            self.conexao, self.pasta, conferencias(self.conexao), self.cliente.obter, self.exec_id
+        )
+        if self.resumo.teses.gravadas:
+            self.vistas = conferencias(self.conexao)
+            self.recomparar()
+
+
+def _nao_identifica(lido: Lido, banco: comparacao.NoBanco) -> str | None:
+    """A página precisa citar o processo do banco; o STJ não o informa, e passa com marca."""
+    if banco.processos:
+        if processos(lido.processo) & banco.processos:
+            return None
+        return "a página não cita o processo do banco"
+    return None if lido.tribunal == "STJ" else "o banco não tem o processo para conferir"
+
+
+def tese_inteira(tese: str, texto: str) -> bool:
+    """O trecho citado começa e acaba onde a citação começa e acaba, sem corte marcado."""
+    onde = texto.find(tese)
+    if onde < 0 or re.search(r"\[?\(?(?:…|\.\.\.)\)?\]?", tese):
+        return False
+    antes, depois = texto[:onde].rstrip(" "), texto[onde + len(tese) :].lstrip(" .;")
+    return (not antes or antes[-1] in "“\"‘':\n") and (not depois or depois[0] in "”\"’'\n")
 
 
 def verificar(
     conexao: sqlite3.Connection,
     pasta: Path,
     cliente: ClienteHttp,
-    provedor: ProvedorLLM,
+    provedor: ProvedorLLM | None,
     exec_id: str,
     pedir_vez: Callable[[], AbstractContextManager[VezAberta]],
     opcoes: Opcoes | None = None,
 ) -> Resumo:
-    """Uma rodada inteira de verificação pelas notícias e pelos boletins."""
+    """Uma rodada inteira de verificação; sem ``provedor``, só o que não usa a IA."""
     opcoes = opcoes or Opcoes()
     cliente.rodada = rodada_de_acesso(opcoes.teto_por_site)
     verificador = Verificador(conexao, pasta, cliente, exec_id, opcoes)
     verificador.recomparar()
-    escolhidas = verificador.escolher(datetime.now(UTC))
+    escolhidas = verificador.escolher()
     lidas = verificador.buscar(escolhidas)
-    if lidas:
+    if provedor is not None and lidas:
         verificador.ler_com_ia(provedor, lidas, pedir_vez)
-    if analise.LIGADA and not opcoes.alvos:
+    verificador.gravar_teses()
+    if provedor is not None and analise.LIGADA and not opcoes.alvos:
         verificador.analisar_acervo(provedor, pedir_vez)
     verificador.resumo.contagens["acessos"] = sum(cliente.rodada.acessos.values())
     return verificador.resumo
@@ -522,6 +606,7 @@ def _so_a_pagina_difere(conferencia: dict[str, Any]) -> bool:
 def situacao_das_conferencias(conexao: sqlite3.Connection) -> dict[str, Any]:
     """Para o relatório de qualidade: totais e as que precisam de olho humano, com o endereço."""
     so_da_pagina = set()
+    localizadas: dict[str, str] = {}
     por_tipo: dict[str, set[str]] = {CONFIRMA: set(), LACUNA: set(), DIVERGE: set()}
     links: dict[str, dict[str, str]] = {LACUNA: {}, DIVERGE: {}}
     lacunas_antes = set()
@@ -537,12 +622,16 @@ def situacao_das_conferencias(conexao: sqlite3.Connection) -> dict[str, Any]:
             lacunas_antes.add(ext)
         if tipo in links:
             links[tipo][ext] = ultima["url"]
+        if tipo == LACUNA and ultima["campos"].get("tese"):
+            localizadas[ext] = ultima["url"]
     abertas = por_tipo[LACUNA]
     avisos = analise.avisos_abertos(conexao)
     return {
         "confirmados": len(por_tipo[CONFIRMA] - abertas - por_tipo[DIVERGE]),
         "lacunas_fechadas": sorted(lacunas_antes - abertas),
         "lacunas_abertas": dict(sorted(links[LACUNA].items())),
+        "teses_localizadas": dict(sorted(localizadas.items())),
+        "teses_por_duas_fontes": duas_fontes.gravadas(conexao),
         "divergencias_so_da_pagina": sorted(so_da_pagina - set(links[DIVERGE])),
         "divergencias": dict(sorted(links[DIVERGE].items())),
         "avisos_da_ia": {

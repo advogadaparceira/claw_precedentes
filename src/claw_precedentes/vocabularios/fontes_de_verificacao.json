@@ -1,5 +1,5 @@
 {
-  "versao": "1.0",
+  "versao": "1.1",
   "origem": "claw_precedentes, brief 046: acesso testado em 2026-12-26, com o identificador normal do programa",
   "observacao": "notícia serve só para conferência; robots.txt vale a cada rodada; inicio_do_texto e fim_do_texto: o que fica fora não é da matéria; oficial: boletim de núcleo de precedentes, lido por formato fixo, sem IA",
   "fontes": [
@@ -42,6 +42,19 @@
       "oficial": true,
       "fim_do_texto": [],
       "regras_de_uso": "sem robots.txt (404)"
+    },
+    {
+      "fonte_id": "verificacao-trt3",
+      "veiculo": "Boletim de Precedentes do TRT3",
+      "dominio": "portal.trt3.jus.br",
+      "lista": "boletins",
+      "formato": "trt3",
+      "endereco": "https://portal.trt3.jus.br/internet/jurisprudencia/boletim-de-precedentes-trt-mg/boletim-de-precedentes-trt3",
+      "numero_no": "rotulo",
+      "padrao": "Boletim de Precedentes n\\. (\\d+)",
+      "oficial": true,
+      "fim_do_texto": [],
+      "regras_de_uso": "robots.txt conferido pelo programa antes de cada acesso; página e PDFs liberados em 2026-12-27"
     }
   ],
   "sem_coleta": [

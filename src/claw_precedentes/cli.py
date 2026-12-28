@@ -639,7 +639,7 @@ def _verificar(args: argparse.Namespace) -> int:
 
 
 def _executar_verificacao(args: argparse.Namespace, config: Config) -> int:
-    """Confere o acervo pelas notícias e boletins, com a IA local (brief 046)."""
+    """Confere o acervo por boletins, sem IA, e procura em notícias a tese que falta."""
     import httpx
 
     from claw_precedentes import ia, verificacao
@@ -647,8 +647,10 @@ def _executar_verificacao(args: argparse.Namespace, config: Config) -> int:
     from claw_precedentes.ia.porteiro_cliente import vez_do_modelo
     from claw_precedentes.verificacao import rodada
 
-    if args.da_rodada and not verificacao.LIGADA:
-        print("verificação desligada: não passou nas medições do brief 046")
+    com_boletins = verificacao.BOLETINS_LIGADOS or not args.da_rodada
+    com_noticias = verificacao.NOTICIAS_LIGADAS or args.noticias
+    if not (com_boletins or com_noticias):
+        print("verificação desligada na rodada")
         return 0
     alcance = "alvos" if args.so else "acervo"
     provedor = ProvedorOllama(
@@ -663,11 +665,17 @@ def _executar_verificacao(args: argparse.Namespace, config: Config) -> int:
         return codigo
 
     opcoes = rodada.Opcoes(
-        frozenset(args.so or ()), args.listas_do_conjur, args.boletins, args.minutos
+        frozenset(args.so or ()),
+        args.listas_do_conjur,
+        args.boletins,
+        args.minutos,
+        com_boletins=com_boletins,
+        com_noticias=com_noticias,
     )
     try:
         try:
-            provedor.conferir_modelo()
+            if com_noticias:
+                provedor.conferir_modelo()
         except httpx.HTTPError as erro:
             return falhou(f"{OLLAMA_FECHADO} ({type(erro).__name__})", SAIDA_OLLAMA_FECHADO)
         except ModeloDiferente as erro:
@@ -677,7 +685,7 @@ def _executar_verificacao(args: argparse.Namespace, config: Config) -> int:
                 conexao,
                 config.pasta_dados,
                 cliente,
-                provedor,
+                provedor if com_noticias else None,
                 exec_id,
                 lambda: vez_do_modelo(ia.MODELO_IA, porta=ia.PORTA_IA, projeto=ia.PROJETO),
                 opcoes,
@@ -1178,7 +1186,7 @@ def montar_parser() -> argparse.ArgumentParser:
     )
     p_classificar.set_defaults(funcao=_classificar)
     p_verificar = sub.add_parser(
-        "verificar", help="confere o acervo pelas notícias e boletins, com a IA local"
+        "verificar", help="confere o acervo por boletins de tribunais e notícias"
     )
     p_verificar.add_argument(
         "--so", action="append", metavar="ENUNCIADO", help="só este external_id (pode repetir)"
@@ -1187,9 +1195,14 @@ def montar_parser() -> argparse.ArgumentParser:
         "--listas-do-conjur", type=int, default=3, help="arquivos do mapa do site a ler"
     )
     p_verificar.add_argument("--boletins", type=int, default=2, help="boletins mais novos a ler")
-    p_verificar.add_argument("--minutos", type=float, default=90, help="teto de minutos de IA")
+    p_verificar.add_argument("--minutos", type=float, default=30, help="teto de minutos de IA")
     p_verificar.add_argument(
-        "--da-rodada", action="store_true", help="não faz nada se o passo estiver desligado"
+        "--da-rodada", action="store_true", help="só o que está ligado na rodada"
+    )
+    p_verificar.add_argument(
+        "--noticias",
+        action="store_true",
+        help="teste: procura também em notícias, com a IA local; não passou na medição",
     )
     p_verificar.set_defaults(funcao=_verificar)
     p_qualidade = sub.add_parser("qualidade", help="relatório de qualidade (só lê o banco)")

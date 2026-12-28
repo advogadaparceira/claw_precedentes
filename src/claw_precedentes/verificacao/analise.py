@@ -19,7 +19,7 @@ from claw_precedentes.registro import gravar_evento
 from claw_precedentes.verificacao import MODULO
 from claw_precedentes.verificacao.comparacao import NoBanco, no_banco
 
-LIGADA = True
+LIGADA = False
 """Se a rodada usa o tempo que sobra da IA para analisar o acervo (medição 3 do brief 046)."""
 PROMPT_VERSAO = "ana_v1"
 PERGUNTAS = {

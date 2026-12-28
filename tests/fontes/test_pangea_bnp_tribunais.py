@@ -24,6 +24,8 @@ from claw_precedentes.coleta.http import (
 from claw_precedentes.config import Config
 from claw_precedentes.fontes import pangea_bnp
 from claw_precedentes.fontes import pangea_bnp_tribunais as modulo
+from claw_precedentes.leitura import TESE_NAO_COLETADA
+from claw_precedentes.verificacao.suspeitas import julgados_sem_tese
 from claw_precedentes.vocabulario import ler_json
 
 EXEMPLOS: list[dict[str, Any]] = json.loads(
@@ -106,10 +108,10 @@ def test_uma_consulta_por_tribunal_e_segunda_leitura_sem_gravar(ambiente: Ambien
     (busca,) = servico.buscas
     assert (busca["orgaos"], busca["tipos"], busca["cancelados"]) == (
         ["TJGO"],
-        ["SUM", "IAC"],
+        ["SUM", "IAC", "IRDR"],
         True,
     )
-    assert resumo["contagens"]["enunciados_novos"] == 11
+    assert resumo["contagens"]["enunciados_novos"] == 18
     antes = _total(conexao)
     segunda = TJGO.coletar(conexao, pasta, cliente)["contagens"]
     assert _total(conexao) == antes
@@ -139,7 +141,8 @@ def test_texto_com_problema_nao_e_gravado(ambiente: Ambiente) -> None:
     conexao, pasta, servico, cliente = ambiente
     servico.item("IAC", 1)["tese"] = "a" * 4000
     resumo = TJGO.coletar(conexao, pasta, cliente)
-    assert resumo["a_conferir"] == {
+    dos_verbetes = {k: v for k, v in resumo["a_conferir"].items() if ":IRDR:" not in k}
+    assert dos_verbetes == {
         "TJGO:SUMULA:2": "caracteres estragados",
         "TJGO:SUMULA:6": "mesmo texto do número 7",
         "TJGO:SUMULA:7": "mesmo texto do número 6",
@@ -168,16 +171,21 @@ def test_salto_na_numeracao_das_sumulas(ambiente: Ambiente) -> None:
     assert TJGO.coletar(conexao, pasta, cliente)["contagens"]["saltos_novos"] == 1
 
 
-def test_oficial_nunca_e_trocado(ambiente: Ambiente) -> None:
-    conexao, pasta, servico, cliente = ambiente
+def _oficial(conexao: sqlite3.Connection, pasta: Path, ext: str, texto: str, tipo: str) -> None:
     resposta = httpx.Response(
         200, text="oficial", request=httpx.Request("GET", "https://x.invalid")
     )
-    captura = guardar(conexao, pasta, "tjgo-sumulas", "https://x.invalid", resposta, "e")
-    oficial = registro.Enunciado("TJGO:SUMULA:1", "TJGO", "SUMULA", None, "1", "tjgo-sumulas")
+    captura = guardar(conexao, pasta, "tjgo-oficial", "https://x.invalid", resposta, "e")
+    _, especie, numero = ext.split(":")
+    oficial = registro.Enunciado(ext, "TJGO", especie, None, numero, "tjgo-oficial")
     registro.registrar_versao(
-        conexao, pasta, oficial, "Texto oficial.", "ENUNCIADO", {}, captura.id, "e", "Vigente"
+        conexao, pasta, oficial, texto, tipo, {}, captura.id, "e", "Transitado em julgado"
     )
+
+
+def test_oficial_nunca_e_trocado(ambiente: Ambiente) -> None:
+    conexao, pasta, servico, cliente = ambiente
+    _oficial(conexao, pasta, "TJGO:SUMULA:1", "Texto oficial.", "ENUNCIADO")
     contagens = TJGO.coletar(conexao, pasta, cliente)["contagens"]
     assert contagens["ja_tem_fonte_oficial"] == 1
     assert _linhas(conexao, pasta)["TJGO:SUMULA:1"]["texto"] == "Texto oficial."
@@ -238,9 +246,53 @@ def test_fontes_na_linha_de_comando_e_na_ordem() -> None:
     assert all("Pangea/BNP" in f.ajuda for f in modulo.FONTES.values())
 
 
+def test_irdr_entra_sem_a_tese(ambiente: Ambiente) -> None:
+    conexao, pasta, servico, cliente = ambiente
+    resumo = TJGO.coletar(conexao, pasta, cliente)
+    linhas = {n: _linhas(conexao, pasta).get(f"TJGO:IRDR:{n}") for n in range(1, 9)}
+    assert linhas.pop(7) is None  # registro de teste do próprio serviço
+    for linha in linhas.values():
+        assert linha is not None
+        assert linha["motivo_sem_tese"] == TESE_NAO_COLETADA
+        assert linha["conta_como_vinculante"] is False and linha["texto_tipo"] != "TESE"
+        assert "inventada que" not in json.dumps(linha, ensure_ascii=False)
+        assert "tese" not in (linha["campos_fonte"] or {"documento_pangea": {}})["documento_pangea"]
+    julgado = linhas[1]
+    assert julgado is not None and julgado["questao"] == "Saber se o barco de papel paga pedágio."
+    assert julgado["campos_fonte"]["marca_da_questao"] == "a conferir com o tribunal"
+    rotulos = {n: linha["situacao"]["rotulo"] for n, linha in linhas.items() if linha}
+    sem = "; tese não coletada, consultar o tribunal"
+    assert rotulos == {
+        1: "Transitado em julgado" + sem,
+        2: "Afetado: julgamento pendente",
+        3: "Não admitido",
+        4: "Cancelado",
+        5: "Suscitado",
+        6: "Acórdão Publicado" + sem,
+        8: "Revisado" + sem,
+    }
+    # letra estragada, questão repetida e questão cortada ficam sem texto
+    assert [n for n, linha in linhas.items() if linha and linha["texto"] is None] == [3, 4, 5, 6]
+    assert resumo["a_conferir"]["TJGO:IRDR:6"] == "questão cortada"
+    assert resumo["a_conferir"]["TJGO:IRDR:5"] == "mesma questão do número 4"
+    suspeitas = julgados_sem_tese(conexao, pasta)
+    assert not [s for s in suspeitas if ":IRDR:" in s.external_id]
+    dados = qualidade.medir(conexao, pasta, "modelo-x", (TJGO.FONTE_ID,), datetime.now(UTC))
+    assert dados["irdr_sem_tese"] == {"TJGO": 7}
+
+
+def test_fonte_oficial_de_irdr_prevalece(ambiente: Ambiente) -> None:
+    conexao, pasta, _, cliente = ambiente
+    TJGO.coletar(conexao, pasta, cliente)
+    _oficial(conexao, pasta, "TJGO:IRDR:1", "Tese do tribunal inventado.", "TESE")
+    TJGO.coletar(conexao, pasta, cliente)
+    linha = _linhas(conexao, pasta)["TJGO:IRDR:1"]
+    assert linha["texto"] == "Tese do tribunal inventado." and linha["motivo_sem_tese"] is None
+
+
 def test_so_especies_aprovadas_e_nenhuma_fonte_antiga_muda() -> None:
-    """IRDR ficou abaixo de 95% na medição; as fontes que já existiam seguem como eram."""
-    assert {t for tipos in modulo.TRIBUNAIS.values() for t in tipos} == {"SUM", "IAC"}
+    """O IRDR entra sem a tese; as fontes que já existiam seguem como eram."""
+    assert {t for tipos in modulo.TRIBUNAIS.values() for t in tipos} == {"SUM", "IAC", "IRDR"}
     antigas = set(cli.FONTES_STF) - set(modulo.FONTES)
     assert not {f for f in antigas if registro.e_reserva(f)} - {"pangea-bnp-stf-rg"}
     corpo = pangea_bnp.filtro(1)["filtro"]

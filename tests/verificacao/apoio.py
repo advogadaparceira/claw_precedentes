@@ -73,9 +73,10 @@ def por_enunciado(
     situacao: str | None = "Mérito julgado",
     fonte_id: str = "fonte-teste",
     campos: dict[str, Any] | None = None,
+    url: str = "https://exemplo.invalid/tema",
 ) -> registro.ResultadoRegistro:
     """Põe o Tema 9001 do STF no banco, como a coleta poria."""
-    pedido = httpx.Request("GET", "https://exemplo.invalid/tema")
+    pedido = httpx.Request("GET", url)
     resposta = httpx.Response(200, text=texto, request=pedido)
     captura = guardar(conexao, pasta, fonte_id, str(pedido.url), resposta, exec_id)
     enunciado = registro.Enunciado("STF:TEMA_RG:9001", "STF", "TEMA_RG", None, "9001", fonte_id)

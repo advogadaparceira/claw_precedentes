@@ -67,15 +67,21 @@ def _fases(pasta: Path) -> list[tuple[str, str]]:
 
 
 def test_desligado_na_rodada_nao_faz_nada(pasta: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(verificacao, "LIGADA", False)
+    monkeypatch.setattr(verificacao, "BOLETINS_LIGADOS", False)
     assert cli.main(["verificar", "--da-rodada"]) == 0
     assert _fases(pasta) == []
 
 
 def test_ollama_fechado_pula_o_passo(pasta: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_Provedor, "fechado", True)
-    assert cli.main(["verificar"]) == cli.SAIDA_OLLAMA_FECHADO
+    assert cli.main(["verificar", "--noticias"]) == cli.SAIDA_OLLAMA_FECHADO
     assert _fases(pasta)[-1] == ("acervo", "ERRO")
+
+
+def test_boletins_nao_dependem_do_ollama(pasta: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_Provedor, "fechado", True)
+    assert cli.main(["verificar", "--da-rodada"]) == 0
+    assert _fases(pasta)[-1] == ("acervo", "CONCLUIDA")
 
 
 def test_sites_fora_do_ar_nao_derrubam_o_comando(
@@ -94,23 +100,28 @@ def test_relatorio_mostra_lacuna_e_divergencia_com_o_link(pasta: Path) -> None:
             "resultado": tipo,
             "motivo": "situação: x",
         }
-        dados |= {"url": url, "campos": {"tribunal": "STF", "tipo": "tema", "numero": "9001"}}
+        campos = {"tribunal": "STF", "tipo": "tema", "numero": "9001", "tese": "É devida."}
+        dados |= {"url": url, "campos": campos}
         gravar_evento(conexao, evento, dados, None, external_id=EXT)
     conexao.commit()
     medido = qualidade.medir(conexao, pasta, "ollama:falso", (), datetime.now(UTC))
     conexao.close()
     assert medido["verificacao"]["lacunas_abertas"] == {EXT: URL}
-    assert "1 lacuna nova apontada pelas notícias" in medido["pontos"]
+    assert medido["verificacao"]["teses_localizadas"] == {EXT: URL}
+    assert "1 divergência nova apontada pelos boletins" in medido["pontos"]
     texto = qualidade.texto(medido)
     assert f"[{EXT}]({URL})" in texto and f"[{EXT}]({URL}b/)" in texto
+    assert "não é tarefa do dono" in texto
+    secao = texto.split("## Conferência por boletins e notícias")[1].split("##")[0]
+    assert 0 < secao.count("\n- ") <= 5
 
 
 def test_relatorio_avisa_que_o_passo_esta_desligado(
     pasta: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     conexao = abrir(pasta / cli.NOME_BANCO)
-    monkeypatch.setattr(verificacao, "LIGADA", False)
+    monkeypatch.setattr(verificacao, "BOLETINS_LIGADOS", False)
     medido = qualidade.medir(conexao, pasta, "ollama:falso", (), datetime.now(UTC))
     conexao.close()
     texto = qualidade.texto(medido)
-    assert "Passo desligado na rodada" in texto and "Lacunas abertas" not in texto
+    assert "Passo desligado na rodada" in texto and "Divergências:" not in texto

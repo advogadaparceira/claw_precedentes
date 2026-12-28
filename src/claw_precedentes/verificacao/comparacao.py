@@ -83,7 +83,7 @@ def estagio(situacao: str | None) -> int | None:
         (4, r"transito|transitad"),
         (3, r"acordao (de merito )?publicad|acordao de embargos"),
         (2, r"julgad"),
-        (1, r"afeta|admi(tid|ssao)|pendente|sobrest|em julgamento|suspens|vista"),
+        (1, r"afeta|admi(tid|ss)|pendente|sobrest|em julgamento|suspens|vista"),
     ):
         if re.search(padrao, texto):
             return valor
@@ -126,7 +126,14 @@ def no_banco(conexao: sqlite3.Connection, pasta: Path, external_id: str) -> NoBa
         (external_id,),
     ).fetchall()
     if not versoes:
-        return NoBanco(external_id, enunciado[0], "", None, situacao, frozenset(), {})
+        coleta = conexao.execute(
+            "SELECT fonte_id FROM evento WHERE external_id = ? AND tipo_evento = 'COLETA' LIMIT 1",
+            (external_id,),
+        ).fetchone()
+        fonte_id = coleta["fonte_id"] if coleta else None
+        return NoBanco(
+            external_id, enunciado[0], "", None, situacao, frozenset(), {}, fonte_id=fonte_id
+        )
     atual = versoes[0]
     campos = json.loads(atual["campos_fonte_json"] or "{}")
     todos = [t for v in versoes for t in _de_processo(json.loads(v["campos_fonte_json"] or "{}"))]

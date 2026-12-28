@@ -31,14 +31,17 @@ from claw_precedentes.efeito import (
     falta_o_transito,
     motivo_nao_vinculante,
     rotulo_da_situacao,
+    rotulo_sem_a_tese,
 )
 from claw_precedentes.leitura import (
+    TESE_NAO_COLETADA,
     itens_cancelados,
     marca_de_superado,
     motivo_sem_tese,
     prevalece_sobre,
     repercussao_geral_negada,
     rotulo_sem_tese,
+    tese_nao_coletada,
 )
 from claw_precedentes.ligacoes import relacionados_nos_dois_sentidos
 from claw_precedentes.vocabulario import (
@@ -222,6 +225,7 @@ def _uso(
     sha256_texto: str | None,
     campos_fonte: dict[str, Any] | None,
     literais: list[str | None],
+    fonte_id: str | None = None,
 ) -> dict[str, Any]:
     """Efeito, alcance e o que se pode afirmar do texto; ``rotulo`` vai para ``situacao``."""
     ext, especie = enunciado["external_id"], enunciado["especie"]
@@ -229,6 +233,7 @@ def _uso(
     literal, convertida = situacao["literal"], situacao["convertida"]
     efeito = efeito_de(especie, court_name, literal, campos_fonte, literais)
     sem_tese = motivo_sem_tese(ext, texto_tipo, sha256_texto, texto)
+    nao_coletada = tese_nao_coletada(especie, fonte_id, texto_tipo)
     itens = itens_cancelados(campos_fonte, literal, texto)
     sem_transito = falta_o_transito(ext, especie, court_name, literal, convertida, campos_fonte)
     prevalece = prevalece_sobre(ext, sha256_texto)
@@ -244,6 +249,8 @@ def _uso(
         sem_transito,
         prevalece,
     )
+    if nao_coletada:
+        sem_tese, rotulo = TESE_NAO_COLETADA, rotulo_sem_a_tese(literal, convertida, rotulo)
     return {
         "efeito": efeito.valor,
         "motivo_efeito": efeito.motivo,
@@ -330,7 +337,16 @@ def linhas_canonicas(conexao: sqlite3.Connection, pasta_dados: Path) -> Iterator
         )
         if marca_de_superado(ext, sha256_texto) is not None:
             situacao["convertida"] = "superado"
-        uso = _uso(enunciado, situacao, texto, texto_tipo, sha256_texto, campos_fonte, literais)
+        uso = _uso(
+            enunciado,
+            situacao,
+            texto,
+            texto_tipo,
+            sha256_texto,
+            campos_fonte,
+            literais,
+            origem["fonte_id"] if origem else None,
+        )
         situacao["rotulo"] = uso.pop("rotulo")
         familia = familia_do_tribunal(enunciado["court_name"])
         try:
@@ -656,7 +672,8 @@ def exportar_pandora(
     perdas: Counter[str] = Counter()
     for linha in linhas:
         if linha["pandora"]["legal_case_type"] is None:
-            nao_exportados[f"{linha['court_name']}:{linha['especie']} sem legal_case_type"] += 1
+            tipo = f"{linha['court_name']}:{linha['especie']}"
+            nao_exportados[f"{tipo}: {linha['pandora']['motivo']}"] += 1
             continue
         if not linha["versoes"]:
             nao_exportados["sem texto"] += 1

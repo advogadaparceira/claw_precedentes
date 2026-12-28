@@ -207,6 +207,19 @@ def itens_cancelados(
     return list(achados.values())
 
 
+# --- IRDR sem tese do Pangea/BNP (brief 047) ---------------------------------------------
+
+TESE_NAO_COLETADA = (
+    "Tese não coletada: o texto do Pangea/BNP não é confiável para IRDR. Consultar o tribunal."
+)
+
+
+def tese_nao_coletada(especie: str, fonte_id: str | None, texto_tipo: str | None) -> bool:
+    """IRDR que o banco só conhece pelo Pangea/BNP, sem a tese."""
+    do_bnp = (fonte_id or "").startswith("pangea-bnp-")
+    return especie == "IRDR" and do_bnp and texto_tipo in (None, "QUESTAO")
+
+
 # --- Trânsito em julgado e tese contrariada (brief 048) ----------------------------------
 
 _TRANSITO = re.compile(r"\b(?:transito|transitad[oa]|transitou)\s+(?:em\s+)?julgado\b")

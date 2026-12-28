@@ -1,7 +1,6 @@
 """As suspeitas saem por regra; a análise da IA só avisa, e com trecho literal."""
 
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -21,20 +20,24 @@ def _resposta(**negativas: str) -> str:
     )
 
 
-def test_julgado_sem_tese_vem_marcado_como_vinculante(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("situacao", "texto_tipo", "procura"),
+    [
+        ("Acórdão de mérito publicado", "QUESTAO", True),
+        ("Trânsito em julgado", "QUESTAO", True),
+        ("Mérito julgado", "QUESTAO", False),
+        ("Afetado", "QUESTAO", False),
+        ("Trânsito em julgado. Não admitido", "QUESTAO", False),
+        ("Acórdão de mérito publicado", "TESE", False),
+    ],
+)
+def test_so_procura_tese_de_tema_com_acordao_publicado(
+    tmp_path: Path, situacao: str, texto_tipo: str, procura: bool
+) -> None:
     conexao, exec_id = criar_banco(tmp_path)
-    por_enunciado(conexao, tmp_path, exec_id, situacao="Acórdão de mérito publicado")
-    (suspeita,) = suspeitas.montar(conexao, tmp_path, datetime.now(UTC))
-    assert suspeita.external_id == "STF:TEMA_RG:9001"
-    assert suspeitas.SEM_TESE in suspeita.motivos and suspeita.seria_vinculante
-    conexao.close()
-
-
-def test_tema_ainda_pendente_nao_e_julgado_sem_tese(tmp_path: Path) -> None:
-    conexao, exec_id = criar_banco(tmp_path)
-    por_enunciado(conexao, tmp_path, exec_id, situacao="Afetado")
-    achadas = suspeitas.montar(conexao, tmp_path, datetime.now(UTC))
-    assert not any(suspeitas.SEM_TESE in s.motivos for s in achadas)
+    por_enunciado(conexao, tmp_path, exec_id, TESE, texto_tipo, situacao)
+    achados = [s.external_id for s in suspeitas.julgados_sem_tese(conexao, tmp_path)]
+    assert achados == ["STF:TEMA_RG:9001"] * procura
     conexao.close()
 
 

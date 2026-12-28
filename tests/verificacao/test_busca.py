@@ -3,14 +3,12 @@
 from claw_precedentes.verificacao import busca
 from claw_precedentes.verificacao.comparacao import NoBanco
 from claw_precedentes.verificacao.paginas import Item
-from claw_precedentes.verificacao.suspeitas import SEM_TESE, Suspeita
+from claw_precedentes.verificacao.suspeitas import Suspeita
 from tests.verificacao.apoio import QUESTAO, item
 
 RUIDO = [item(f"https://conjur.com.br/2026-out-01/assunto-qualquer-{i}/") for i in range(200)]
 SUSPEITA = Suspeita(
     "STF:TEMA_RG:9001",
-    (SEM_TESE,),
-    True,
     NoBanco("STF:TEMA_RG:9001", "TEMA_RG", QUESTAO, "QUESTAO", None, frozenset({"9900001"}), {}),
 )
 
